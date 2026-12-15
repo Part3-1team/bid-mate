@@ -8,7 +8,7 @@
 
 ## 2. 개발 환경과 프로젝트 구조
 
-- WSL Ubuntu와 Python 3.14를 기준으로 개발한다.
+- WSL Ubuntu와 Python 3.12를 기준으로 개발한다.
 - 가상환경과 의존성은 `uv`로 관리한다. 필요한 패키지만 `uv add <패키지>`로 추가하고, `pyproject.toml`과 `uv.lock`을 함께 갱신한다.
 - 팀원의 로컬 절대 경로에 의존하지 않는다. 프로젝트 기준 상대 경로나 설정값을 사용한다.
 - 기존 디렉터리 구조를 따르고, 실험은 `notebooks/`의 Jupyter Notebook에서 진행한다. 검증된 공통 코드와 서비스 로직은 `src/`의 Python 모듈로 옮긴다.
