@@ -10,9 +10,16 @@ def load_data(path):
 
 def missing_summary(df):
     """결측과 공백 문자열을 함께 세어 컬럼별 개수·비율을 반환한다."""
-    missing = df.isna() | df.astype("string").apply(lambda col: col.str.strip().eq("")).fillna(False)
+    missing = df.isna() | df.astype("string").apply(
+        lambda col: col.str.strip().eq("")
+    ).fillna(False)
     count = missing.sum()
-    return pd.DataFrame({"결측 개수": count, "결측 비율(%)": count.div(len(df)).mul(100) if len(df) else 0}).sort_values("결측 개수", ascending=False)
+    return pd.DataFrame(
+        {
+            "결측 개수": count,
+            "결측 비율(%)": count.div(len(df)).mul(100) if len(df) else 0,
+        }
+    ).sort_values("결측 개수", ascending=False)
 
 
 def text_length_summary(df, columns):
@@ -23,4 +30,10 @@ def text_length_summary(df, columns):
 
 def category_counts(df, column, top_n=10):
     """범주별 건수를 반환한다. 결측값도 표시한다."""
-    return df[column].value_counts(dropna=False).head(top_n).rename_axis(column).to_frame("건수")
+    return (
+        df[column]
+        .value_counts(dropna=False)
+        .head(top_n)
+        .rename_axis(column)
+        .to_frame("건수")
+    )
