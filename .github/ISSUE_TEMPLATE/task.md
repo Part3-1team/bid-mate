@@ -1,7 +1,7 @@
 ---
 name: 작업
 about: 작업 하나당 Issue 하나를 만들고 본인을 담당자로 지정합니다.
-title: ""
+title: "[카테고리] "
 labels: ""
 assignees: ""
 ---
