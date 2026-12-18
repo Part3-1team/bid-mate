@@ -85,11 +85,14 @@ uv run pytest
 
 ## 8. Git 및 GitHub 협업
 
-- 개발은 `main`에서 직접 진행하지 않고 작업 목적에 맞는 브랜치에서 진행한다.
-- 커밋은 하나의 작업 단위로 구성하며 메시지는 Conventional Commits 형식을 따른다.
-- Pull Request에 변경사항과 검증 결과를 기록한다. 기존 팀원 작업을 보존한다.
+- 모든 작업 브랜치는 `main`에서 분기하고 `main`에 직접 Commit·Push하지 않는다. 작업 브랜치 이름은 `이슈번호-작업명` 형식을 따른다. 예: `1-basic-eda`
+- Commit 메시지는 `접두어: 변경 내용` 형식으로 한글로 간결하게 쓴다. 접두어는 `feat`(기능·분석·실험 추가), `fix`(오류 수정), `docs`(README·문서), `chore`(환경 설정·정리·의존성) 중 하나다. 필요한 파일만 Stage한다.
+- Issue 제목은 `[카테고리] 작업 내용` 형식으로 한 줄로 쓴다. 카테고리는 `[기능]`, `[실험]`, `[데이터]`, `[버그]`, `[문서]`, `[환경]` 중 하나다. 본문은 **목적 / 작업 내용 / 완료 조건**으로 구성한다(`.github/ISSUE_TEMPLATE/task.md`).
+- PR 제목은 Commit 메시지와 같은 형식으로 쓰고, 본문은 **작업 내용 / 검증 / 관련 Issue(`Closes #번호`)**로 구성한다(`.github/pull_request_template.md`). Base Branch는 `main`으로 하고, Squash Merge로 병합한다.
+- 예외(공통 EDA): 개인 EDA 브랜치는 `1-basic-eda`에서 분기하고 PR의 Base Branch도 `1-basic-eda`로 한다. 팀원 EDA가 모두 모이면 `1-basic-eda`를 `main`으로 Merge하고, 이후 `1-basic-eda`와 개인 EDA 브랜치를 삭제한다.
+- PR 전 최신 Base Branch와의 충돌 여부와 정상 작동 여부를 확인한다. 다른 팀원 작업에 영향을 주는 변경은 사전에 논의한다.
 - 강제 push, reset처럼 기존 작업에 영향을 주는 명령은 승인 없이 실행하지 않는다.
-- 사용자 요청 없이 커밋, push, merge를 실행하지 않는다.
+- 사용자 요청 없이 Issue 생성, Commit, Push, PR 생성, Merge를 실행하지 않는다.
 
 ## 9. 문서화와 완료 보고
 
