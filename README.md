@@ -42,7 +42,7 @@ mkdir -p data/raw data/processed
 | --- | --- |
 | 1. uv 설치 | 프로젝트의 패키지 관리 도구를 설치합니다. |
 | 3. `uv sync --locked` | `uv.lock`에 적힌 정확한 버전으로 Python 3.12 가상환경(`.venv`)과 라이브러리를 설치합니다. |
-| 4. `.env` 만들기 | API 키를 넣을 로컬 전용 파일입니다. Git에 올리지 않습니다. |
+| 4. `.env` 만들기 | API 키를 넣을 로컬 전용 파일입니다. `.env.example`의 변수(`OPENAI_API_KEY`, `WANDB_API_KEY`)에 값을 채웁니다. Git에 올리지 않습니다. |
 | 5. `data/` 만들기 | 원본 RFP 문서(`raw/`)와 전처리 결과(`processed/`)를 둘 폴더입니다. |
 
 ## 사용 도구
