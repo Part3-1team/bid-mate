@@ -57,6 +57,16 @@ CSV를 꺼내 위 경로에 저장한 뒤 노트북을 처음부터 실행합니
 고딕도 확인합니다. 한글 폰트를 찾지 못하면 나눔고딕 또는 Noto Sans CJK를
 설치하고 커널을 재시작한 뒤 처음부터 실행합니다.
 
+## 평가 데이터셋 실험
+
+`notebooks/evaluation.ipynb`를 위에서부터 실행하면 CSV와 ZIP의 원문 100개를
+연결하고, 선정 이유가 기록된 실험용 문서 10개(HWP 8개·PDF 2개)를 확인합니다.
+입력은 `data/raw/data_list.csv`와 `data/raw/project_data.zip`이며, 선정 목록은
+`data/processed/evaluation/selected_documents.csv`에 저장합니다.
+목록에는 원본 SHA256 기반 문서 ID와 ZIP 내부 경로를 기록합니다.
+질문·정답·근거는 원문 대조 후 작성하며, 이 10개는 개발용으로 사용하고
+최종 평가 대상은 별도로 선정합니다. API 호출은 수행하지 않습니다.
+
 ## 사용 도구
 
 `pyproject.toml`에서 의존성을 관리하고, `uv.lock`에 설치할 버전을 고정합니다.
