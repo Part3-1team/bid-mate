@@ -6,10 +6,10 @@ resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'emscripten'",
     "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
-    "python_full_version < '3.13' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
-    "python_full_version < '3.13' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten'",
     "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
@@ -247,6 +247,7 @@ dependencies = [
     { name = "python-dotenv" },
     { name = "pyyaml" },
     { name = "requests" },
+    { name = "rhwp-python" },
     { name = "scikit-learn" },
     { name = "seaborn" },
     { name = "tenacity" },
@@ -279,6 +280,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "pyyaml", specifier = ">=6.0.5" },
     { name = "requests", specifier = ">=2.34.2" },
+    { name = "rhwp-python", specifier = ">=0.8.1" },
     { name = "scikit-learn", specifier = ">=1.10.0" },
     { name = "seaborn", specifier = ">=0.13.2" },
     { name = "tenacity", specifier = ">=9.2.1" },
@@ -2907,6 +2909,22 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/f3/61/d7545dafb7ac2230c70d38d31cbfe4cc64f7144dc41f6e4e4b78ecd9f5bb/requests-toolbelt-1.0.0.tar.gz", hash = "sha256:7681a0a3d047012b5bdc0ee37d7f8f07ebe76ab08caeccfc3921ce23c88d5bc6", size = 206888, upload-time = "2023-05-01T04:11:33.229Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/3f/51/d4db610ef29373b879047326cbf6fa98b6c1969d6f6dc423279de2b1be2c/requests_toolbelt-1.0.0-py2.py3-none-any.whl", hash = "sha256:cccfdd665f0a24fcf4726e690f65639d272bb0637b9b92dfd91a5568ccf6bd06", size = 54481, upload-time = "2023-05-01T04:11:28.427Z" },
+]
+
+[[package]]
+name = "rhwp-python"
+version = "0.8.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pydantic" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/71/c2/77e7cdaeeba23fb24b1e38703816cbd8566000ddd8955cf053ef92824770/rhwp_python-0.8.1.tar.gz", hash = "sha256:d21775a85033123b5b2d45604661d24bee15ba9c6d4cd67e6eeee9d2fc98b9cc", size = 11963043, upload-time = "2026-07-07T16:49:11.064Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/89/b0/cfb91b06fe5936735ec6f310f77011ba05de95121e80b215e693eff6d49f/rhwp_python-0.8.1-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:68dd8c8b9be779d2dff4dafbe77f78b38466c58c484d7a253d5e0ee5be19ba46", size = 6303839, upload-time = "2026-07-07T16:48:59.352Z" },
+    { url = "https://files.pythonhosted.org/packages/f2/5b/de9cb6ed9c98ab077e03316d3e1ade7b25c72fbd2b1823487b066bdb6db0/rhwp_python-0.8.1-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:eb4a2f49adb811c78bb60c4218f232867b1d62984c1f88e67f5e560bbace41a6", size = 5914845, upload-time = "2026-07-07T16:49:01.912Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/ac/b4f0b8e38307c8d7cf6c0c2c802494bd7ab9c25b2496559d5173ce67eb7c/rhwp_python-0.8.1-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:7eb773ef6cbb62df9294266aadb7bb2e36fb2ec517a9b0e42da4221691471b02", size = 6990104, upload-time = "2026-07-07T16:49:04.335Z" },
+    { url = "https://files.pythonhosted.org/packages/f5/cd/28994e428fff8c737a842a8557e1618ed7a3ce1b44decbe2082eefb315f7/rhwp_python-0.8.1-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:76d88a6e929c4a19bb3fe11ec80739841d15f9c4f55977f32493a2f6a42dba52", size = 7310166, upload-time = "2026-07-07T16:49:06.533Z" },
+    { url = "https://files.pythonhosted.org/packages/d6/77/4812632722c2c5b8dbf51e0071e8550529b3189170a358e7986d4bbe9140/rhwp_python-0.8.1-cp310-abi3-win_amd64.whl", hash = "sha256:cb5ac0a03f8b6084c587df98d3ff92d68cf50f8923474d78c7ba287a2dfebac2", size = 7005738, upload-time = "2026-07-07T16:49:08.602Z" },
 ]
 
 [[package]]
