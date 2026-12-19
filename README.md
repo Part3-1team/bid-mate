@@ -25,7 +25,7 @@
 | `evaluation/` | Retrieval, Generation, 전체 파이프라인 평가 |
 
 `uv sync`를 실행하면 `bid_mate`가 editable 모드로 설치되므로, 노트북과 테스트에서
-`sys.path` 조작 없이 `from bid_mate.retrieval.search import retrieve`처럼 불러옵니다.
+`sys.path` 조작 없이 `from bid_mate.retrieval.search import retrieve_documents`처럼 불러옵니다.
 함수 경로는 `bid_mate.<단계>.<모듈>:<함수>` 형식을 따릅니다.
 
 빈 폴더는 `.gitkeep`으로 유지합니다. `data/`는 Git 추적에서 제외되므로
