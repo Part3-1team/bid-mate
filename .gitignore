@@ -227,3 +227,12 @@ data/
 *.pdf
 *.hwp
 myenv/
+*.hwpx
+
+# Node.js dependencies (kordoc, installed with npm ci)
+node_modules/
+
+# Experiment tracking and vector indexes
+wandb/
+chroma_db/
+*.faiss
