@@ -61,10 +61,18 @@ CSV를 꺼내 위 경로에 저장한 뒤 노트북을 처음부터 실행합니
 
 `notebooks/evaluation.ipynb`에서 CSV·ZIP의 원문 목록 100개를 연결한 뒤,
 `02_rag_baseline.ipynb`의 최초 실행 기록(`2cefc94`)에 사용된 문서 4개를
-평가 대상으로 고정합니다. HWP는 벤처기업협회 시스템 고도화·국민연금공단
+기본 평가 대상으로 선택합니다. HWP는 벤처기업협회 시스템 고도화·국민연금공단
 이러닝 운영, PDF는 고려대학교 포털·학사시스템 구축·기초과학연구원 극저온시스템
 운전 용역입니다. 현재 베이스라인 Notebook에는 입력 폴더만 지정돼 있어
 이전 실행 출력의 파일명을 NFC로 정규화해 CSV·ZIP과 대조했습니다.
+
+문서 선택 셀에서 `DOCUMENT_MODE = "baseline"`은 기존 4개를 유지합니다.
+`DOCUMENT_MODE = "all"`, `DOCUMENT_LIMIT = None`이면 원본 100개 전체를 선택합니다.
+전체 모드에서 `DOCUMENT_LIMIT = 10` 또는 `15`로 설정하면 파일명 순으로 해당 개수만 선택합니다.
+문서 N개에 단일 문서 6N, 다중 문서 2N, 다중 턴 N, 답변 불가 N의 총 10N사례·11N발화를 계획합니다.
+전체 모드의 다중 문서 질문은 인접 문서 두 개를 한 그룹으로 구성하며 홀수일 때 마지막 문서는 이전 문서와 묶습니다.
+전체 모드는 동일한 원본 해시를 가진 파일도 파일명과 해시를 함께 사용해 개별 항목으로 추적합니다.
+100개 모드는 1,000사례·1,100발화이며 결과는 `data/processed/evaluation/all_100/`에 저장합니다.
 
 입력은 `data/raw/data_list.csv`와 `data/raw/project_data.zip`입니다.
 선정 목록과 40사례 질문 생성 계획은 `data/processed/evaluation/baseline_4/`에
@@ -83,7 +91,7 @@ CSV를 꺼내 위 경로에 저장한 뒤 노트북을 처음부터 실행합니
 각 코드 단계의 역할과 입출력은 Notebook의 Markdown 셀에 설명했습니다.
 
 1. `.env`에 `OPENAI_API_KEY`, `OPENAI_MODEL`을 설정하고 원문 준비 셀을 실행합니다.
-2. `RUN_LLM_GENERATION = True`로 설정해 유형별 질문 40사례·44발화를 생성합니다.
+2. `RUN_LLM_GENERATION = True`로 설정해 선택 문서 수에 따른 질문을 생성합니다.
 3. `RUN_ANSWER_EXTRACTION = True`로 설정해 생성된 질문의 정답·근거 인용·위치를 추출합니다.
 4. `answer_review.csv`를 실제 원문과 대조해 검수하고 검수 칸에 결과를 기록합니다.
 
@@ -93,17 +101,17 @@ CSV를 꺼내 위 경로에 저장한 뒤 노트북을 처음부터 실행합니
 [OpenAI 공식 문서](https://developers.openai.com/api/docs/guides/structured-outputs)의
 `responses.parse`와 기존 의존성을 사용합니다.
 
-1단계는 문서별 원문과 다중 문서 질문용 사실 요약으로 질문을 생성합니다(최대 5회).
-2단계는 사실 요약 대신 질문의 대상 원문 전체를 다시 전달합니다(사례별 1회, 최대 40회).
-조건 검색에는 4개 원문 전체, 비교에는 해당 2개 원문 전체를 전달합니다.
+1단계는 문서별 원문과 다중 문서 질문용 사실 요약으로 질문을 생성합니다(기본 5회, 전체 100개는 150회).
+2단계는 사실 요약 대신 질문의 대상 원문 전체를 다시 전달합니다(사례별 1회, 기본 40회 또는 전체 1,000회).
+기본 모드의 조건 검색에는 4개 원문 전체, 비교에는 해당 2개 원문을 전달합니다. 전체 모드의 다중 문서 질문에는 지정된 두 원문을 전달합니다.
 다중 턴은 두 질문을 순서대로 해석해 발화별 정답·근거를 반환합니다.
 원문 추출 텍스트를 별도로 보관하고 API 전송용 복사본에만 연락처·식별번호 패턴을 마스킹합니다.
 남은 개인정보는 전송 전에 확인합니다. 입력을 임의로 자르지 않으며 글자 수 상한을 넘으면
 중단합니다. `MAX_INPUT_CHARS`와 `ANSWER_MAX_INPUT_CHARS`는 모델의 토큰 한도와 다릅니다.
 
-결과는 `data/processed/evaluation/baseline_4/llm_questions/<LLM_RUN_ID>/`에 저장합니다.
+결과는 `data/processed/evaluation/<experiment_name>/llm_questions/<LLM_RUN_ID>/`에 저장합니다.
 `question_drafts.jsonl`은 질문, `answer_drafts.jsonl`은 정답·근거 초안,
-`answer_review.csv`는 44발화의 검수용 표입니다. 요청별 응답 JSON에는 모델·설정·시간·토큰 사용량을 기록합니다.
+`answer_review.csv`는 전체 발화의 검수용 표입니다. 요청별 응답 JSON에는 모델·설정·시간·토큰 사용량을 기록합니다.
 동일한 입력·설정은 재사용하며 새 실험은 `LLM_RUN_ID`를 변경합니다(추가 API 비용 발생).
 이전 실행 결과는 보존하며, 새 흐름은 `baseline-4-questions-and-answers-v1` 폴더를 사용합니다.
 
