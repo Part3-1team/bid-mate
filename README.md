@@ -7,11 +7,26 @@
 | `data/raw/` | 원본 데이터 |
 | `data/processed/` | 전처리된 데이터 |
 | `notebooks/` | 모델 실험 및 데이터 분석 |
-| `src/` | 실제 기능 구현 코드 |
+| `src/bid_mate/` | 실제 기능 구현 코드 (`bid_mate` 패키지) |
 | `configs/` | 모델 및 파이프라인 설정 |
 | `tests/` | 기능 검증 및 테스트 |
 | `docs/` | 프로젝트 기술 문서 |
 | `outputs/` | 실험 결과 및 모델 출력 |
+
+`src/bid_mate/`는 파이프라인 단계별 하위 패키지로 나눕니다.
+
+| 하위 패키지 | 역할 |
+| --- | --- |
+| `preprocessing/` | 원본 문서(HWP·PDF) 파싱과 텍스트 정제 |
+| `chunking/` | 정제된 텍스트를 검색 단위 청크로 분할 |
+| `embedding/` | 청크와 질의를 벡터로 변환 |
+| `retrieval/` | 질의와 관련된 청크 검색 |
+| `generation/` | 검색된 Context를 근거로 답변 생성 |
+| `evaluation/` | Retrieval, Generation, 전체 파이프라인 평가 |
+
+`uv sync`를 실행하면 `bid_mate`가 editable 모드로 설치되므로, 노트북과 테스트에서
+`sys.path` 조작 없이 `from bid_mate.retrieval.search import retrieve_documents`처럼 불러옵니다.
+함수 경로는 `bid_mate.<단계>.<모듈>:<함수>` 형식을 따릅니다.
 
 빈 폴더는 `.gitkeep`으로 유지합니다. `data/`는 Git 추적에서 제외되므로
 새로 clone한 환경에서는 아래 [시작하기](#시작하기) 5단계로 생성합니다.
@@ -36,14 +51,18 @@ cp .env.example .env
 
 # 5. 데이터 폴더 만들기 (Git에 올라가지 않는 폴더)
 mkdir -p data/raw data/processed
+
+# 6. Commit 전 자동 검사(pre-commit hook) 설치 (clone마다 한 번)
+uvx prek install
 ```
 
 | 단계 | 하는 일 |
 | --- | --- |
 | 1. uv 설치 | 프로젝트의 패키지 관리 도구를 설치합니다. |
 | 3. `uv sync --locked` | `uv.lock`에 적힌 정확한 버전으로 Python 3.12 가상환경(`.venv`)과 라이브러리를 설치합니다. |
-| 4. `.env` 만들기 | API 키를 넣을 로컬 전용 파일입니다. Git에 올리지 않습니다. |
+| 4. `.env` 만들기 | API 키를 넣을 로컬 전용 파일입니다. `.env.example`의 변수(`OPENAI_API_KEY`, `WANDB_API_KEY`)에 값을 채웁니다. Git에 올리지 않습니다. |
 | 5. `data/` 만들기 | 원본 RFP 문서(`raw/`)와 전처리 결과(`processed/`)를 둘 폴더입니다. |
+| 6. `uvx prek install` | `git commit` 때마다 [Commit 전 자동 검사](#commit-전-자동-검사)가 실행되도록 Git hook을 등록합니다. |
 
 ## 사용 도구
 
@@ -97,3 +116,23 @@ uv sync --locked
 | `ipykernel` | Jupyter Notebook에서 프로젝트 Python 환경 실행 |
 | `pytest` | 기능 검증을 위한 자동화 테스트 실행 |
 | `ruff` | Python 코드 스타일과 오류 가능성 검사 |
+
+### Commit 전 자동 검사
+
+`.pre-commit-config.yaml`에 정의한 검사를 `git commit` 직전에 Stage된 파일에 실행합니다.
+hook 실행에는 [`prek`](https://github.com/j178/prek)(pre-commit 호환 도구)을 `uvx`로 사용하므로 프로젝트 의존성은 추가하지 않습니다.
+
+| 검사 | 역할 |
+| --- | --- |
+| `pre-commit-hooks` | 줄 끝 공백·파일 끝 개행 정리, YAML·JSON·TOML 문법, 대용량 파일, 병합 충돌 표시 검사 |
+| `ruff-check`, `ruff-format` | CI와 같은 Ruff 검사와 포맷 확인 (`uv.lock`의 ruff 버전과 맞춤) |
+| `gitleaks` | API 키·토큰 등 비밀값이 Commit에 포함되는지 검사 (CI의 Gitleaks와 같은 버전) |
+
+검사에 실패하면 Commit이 중단됩니다. 공백·개행처럼 자동으로 고쳐진 파일은 변경 내용을 확인한 뒤 다시 Stage하고 Commit합니다.
+
+```sh
+# 전체 파일 대상으로 직접 실행
+uvx prek run --all-files
+```
+
+CI(`.github/workflows/ci.yml`)에서도 Ruff와 Gitleaks를 다시 검사하므로, 로컬 hook을 건너뛰어도 PR에서 확인됩니다.

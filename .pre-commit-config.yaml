@@ -1,0 +1,27 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        # Issue·PR 템플릿의 빈 체크박스(`- [ ] `)와 빈 목록(`- `)은 끝 공백이 의도된 것이다.
+        exclude: ^\.github/(ISSUE_TEMPLATE/|pull_request_template\.md$)
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: check-added-large-files
+      - id: check-merge-conflict
+
+  # uv.lock의 ruff 버전과 맞춘다. ruff 버전을 올리면 rev도 함께 갱신한다.
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff-check
+      - id: ruff-format
+
+  # Commit 전에 Stage된 변경에서 API 키·토큰 등 비밀값을 검사한다.
+  # CI(.github/workflows/ci.yml)의 Gitleaks 버전과 맞춘다.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
