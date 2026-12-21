@@ -1,9 +1,9 @@
 # V1 End-to-End RAG 아키텍처 및 개발 가이드
 
-> **문서 상태:** 팀 공유용 초안 (Proposal)
+> **문서 상태:** 베이스라인 분리 코드 기준 초안 (팀 합의 전)
 > **대상:** 데이터 · 검색 · 생성 파트 전체 팀원
 > **기준:** Python 3.12.x, uv 기반 개발 환경
-> **주의:** V1 실제 소스코드를 확인하지 않은 상태에서 작성한 설계 가이드입니다. 아래 파일 경로·함수명·실행 명령은 **제안 예시**이며, 실제 저장소 확인 후 확정해야 합니다.
+> **주의:** 이슈 #16의 분리 코드를 기준으로 적었습니다. PR 병합 전에는 `main`과 다를 수 있고, **(예정)** 표시는 아직 구현하지 않은 내용입니다.
 
 ## 1. 문서 목적
 
@@ -23,11 +23,10 @@ V1은 RFP 문서를 활용한 **End-to-End RAG 베이스라인**을 의미합니
 
 ```mermaid
 flowchart TD
-    A[원본 RFP: HWP / HWPX / PDF] --> B[데이터 파트: 파싱 및 구조화]
-    B --> C[ID 및 메타데이터 부여]
-    C --> D[청킹]
+    A[ZIP 안의 RFP: HWP / PDF] --> B[데이터 파트: 파싱 및 구조화]
+    B --> D[청킹 + chunk_id 부여]
     D --> E[임베딩 및 인덱싱]
-    E --> F[(벡터 인덱스 + 원문 저장소)]
+    E --> F[(FAISS 인덱스 + 청크·메타데이터)]
     Q[사용자 질문] --> R[검색 파트: 질의 처리 및 검색]
     F --> R
     R --> G[생성 파트: 문맥·프롬프트 구성]
@@ -39,36 +38,44 @@ flowchart TD
 
 | 구분 | 처리 내용 | 실행 시점 |
 |---|---|---|
-| **데이터 준비(오프라인)** | 파싱 → 구조화 → ID 부여 → 청킹 → 임베딩 → 저장 | 문서 추가·수정 또는 인덱스 재구축 시 |
+| **데이터 준비(오프라인)** | 파싱 → 청킹·ID 부여 → 임베딩 → 저장 | 문서 추가·수정 또는 인덱스 재구축 시 |
 | **질문 응답(온라인)** | 질문 → 검색 → 문맥 구성 → 답변 생성 → 출처 제공 | 사용자가 질문할 때 |
 
 > 질문할 때마다 원본 RFP 전체를 다시 파싱하는 구조는 피합니다.
 
 ## 3. Config · YAML · Python 쉽게 이해하기
 
-| 구분 | 무엇인가? | 비유 | V1에서의 역할 |
-|---|---|---|---|
-| **Config** | 프로그램이 사용할 설정값이라는 **개념** | 주문 내용 | 파서, 청크 크기, 검색 개수 등 |
-| **YAML (`.yaml`)** | 설정을 적는 **파일 형식** | 주문서 | 사람이 읽고 수정하기 쉬운 실험 설정 |
-| **Python (`.py`)** | 실제 동작을 구현하는 **실행 코드** | 요리사 | 파싱·검색·생성 및 전체 실행 |
+| 구분 | 무엇인가? | V1에서의 역할 |
+|---|---|---|
+| **Config** | 프로그램이 사용할 설정값이라는 개념 | 청크 크기, 검색 개수, 모델 등 |
+| **YAML (`.yaml`)** | 설정을 적는 파일 | `configs/baseline.yaml` |
+| **Python (`.py`)** | 실제 동작을 구현하는 코드 | `config.py`가 yaml을 읽고 각 모듈이 사용 |
 
-예시 `configs/baseline.yaml` (**실제 확정값 아님**):
+`configs/baseline.yaml`:
 
 ```yaml
-# 예시 설정: 실제 파서 어댑터 및 모델과 연결 필요
 data:
-  parser: kordoc
-  chunk_size: 512
-  chunk_overlap: 50
+  zip_path: data/raw/files.zip
+  selected_files:        # []이면 ZIP 안의 HWP·PDF 전체
+    - "읽을 파일명.hwp"
+
+chunking:
+  chunk_size: 500        # 글자 수 기준
+  chunk_overlap: 100
+
+embedding:
+  provider: openai
+  model: text-embedding-3-small
 
 retrieval:
   top_k: 5
 
 generation:
-  temperature: 0.1
+  provider: openai
+  model: gpt-6-luna
 ```
 
-Python 코드는 이 설정을 **읽어서** 동작해야 합니다. YAML에 `parser: kordoc`이라고 적는 것만으로 자동으로 Kordoc이 실행되지는 않습니다.
+청크 크기와 겹침은 고정값이 아니라 실험에서 바꾸는 값입니다.
 
 ## 4. 파일 형식별 역할
 
@@ -85,114 +92,163 @@ Python 코드는 이 설정을 **읽어서** 동작해야 합니다. YAML에 `pa
 
 **참고:** JSON은 모든 단계에서 반드시 사용해야 하는 형식은 아닙니다. Python 객체나 데이터베이스로도 데이터를 전달할 수 있습니다. 중요한 것은 **파트 간 데이터 계약(필드명·타입·의미)**입니다.
 
-## 5. 파트별 책임과 함수명 제안
+## 5. 파트별 책임과 공통 함수
 
-아래 이름은 **구현된 V1 함수 목록이 아니라 네이밍 제안**입니다. V1 실제 코드와 비교한 뒤 필요한 항목만 채택합니다.
+**추후 기능을 구현할 때는 아래 함수 이름을 공통으로 사용합니다.** 이름이나 입출력을 바꿔야 하면 팀에 먼저 공유합니다. 함수 위치는 `src/bid_mate/` 기준입니다. 예정 함수의 인자와 반환 형식은 초안이며, 자리만 있는 함수는 각 파트의 `planned.py`에 두고 호출하면 `NotImplementedError`가 납니다.
 
-### 5.1 데이터 파트 (`data`)
+### 5.1 데이터 파트
 
-**입력:** RFP 원본 문서
-**출력:** 검색 가능한 청크, 임베딩, 인덱스 및 원문·메타데이터
-
-| 기능 | 함수명 예시 | 결과 변수명 예시 |
+| 함수 | 상태 | 입력 → 출력 |
 |---|---|---|
-| 문서 로드 | `load_documents()` | `raw_documents` |
-| 문서 파싱 | `parse_documents()` | `parsed_documents` |
-| 파서 결과 구조 통일 | `normalize_documents()` | `normalized_documents` |
-| ID 부여 | `assign_ids()` | `structured_documents` |
-| 청킹 | `split_documents()` | `chunks` |
-| 임베딩 | `embed_chunks()` | `embeddings` |
-| 인덱스 구축 | `build_index()` | `vector_index` |
+| `parse_documents(config)` | 구현 | ZIP → 페이지 목록 |
+| `split_documents(documents, config)` | 구현 | 페이지 목록 → 청크 목록 |
+| `load_documents(config)` | 예정 | 설정 → 원본 문서 목록 |
+| `normalize_documents(documents)` | 예정 | 문서 목록 → 정리된 목록 |
+| `assign_ids(documents)` | 예정 | 문서 목록 → ID가 붙은 목록 |
+| `split_by_heading(documents, config)` | 예정 | 제목 기준 청크 |
+| `split_by_heading_table(documents, config)` | 예정 | 제목·표 기준 청크 |
 
-### 5.2 검색 파트 (`retrieval`)
+### 5.2 임베딩·검색 파트
 
-**입력:** 사용자 질문, 문서 인덱스
-**출력:** 검색된 청크와 출처 정보
-
-| 기능 | 함수명 예시 | 결과 변수명 예시 |
+| 함수 | 상태 | 입력 → 출력 |
 |---|---|---|
-| 인덱스 로드 | `load_index()` | `vector_index` |
-| 질문 전처리 | `preprocess_query()` | `processed_query` |
-| 질문 임베딩 | `embed_query()` | `query_embedding` |
-| 문서 검색 | `retrieve_documents()` | `retrieved_documents` |
-| 결과 필터링(선택) | `filter_documents()` | `filtered_documents` |
-| 결과 재정렬(선택) | `rerank_documents()` | `reranked_documents` |
+| `create_embeddings(config)` | 구현 | 설정 → 임베딩 객체 |
+| `embed_chunks(chunks, config)` | 예정 | 청크 → 벡터 목록 |
+| `get_index_dir(config)` | 구현 | 설정 → 저장 폴더 |
+| `build_index(chunks, embeddings, index_dir)` | 구현 | 청크 → 저장된 인덱스 |
+| `load_index(index_dir, embeddings)` | 구현 | 폴더 → 인덱스 또는 `None` |
+| `retrieve_documents(query, store, config)` | 구현 | 질문 → `query`, `hits` |
+| `preprocess_query(query, history)` | 예정 | 후속 질문 → 독립된 질문 |
+| `embed_query(query, config)` | 예정 | 질문 → 벡터 |
+| `filter_documents(hits, filters)` | 예정 | 검색 결과 → 거른 결과 |
+| `rerank_documents(query, hits)` | 예정 | 검색 결과 → 재정렬 결과 |
 
-### 5.3 생성 파트 (`generation`)
+`retrieve_documents`의 `filters`, `history` 인자는 자리만 있고 아직 지원하지 않습니다.
 
-**입력:** 사용자 질문, 검색된 청크와 출처 정보
-**출력:** 최종 답변과 근거 출처
+### 5.3 생성 파트
 
-| 기능 | 함수명 예시 | 결과 변수명 예시 |
+| 함수 | 상태 | 입력 → 출력 |
 |---|---|---|
-| 참고 문맥 구성 | `build_context()` | `context` |
-| 프롬프트 구성 | `build_prompt()` | `prompt` |
-| 답변 생성 | `generate_answer()` | `generated_answer` |
-| 후처리(선택) | `postprocess_answer()` | `final_answer` |
-| 출처 연결 | `build_citations()` | `citations` |
+| `generate_answer(question, hits, config)` | 구현 | 검색 결과 → `answer`, `sources`, `usage`, `seconds` |
+| `build_context(hits)` | 예정 | 검색 결과 → 참고 문맥 |
+| `build_prompt(question, context)` | 예정 | 질문·문맥 → 프롬프트 |
+| `postprocess_answer(answer)` | 예정 | 답변 → 정리된 답변 |
+| `build_citations(hits)` | 예정 | 검색 결과 → 출처 목록 |
+
+문맥 구성, 프롬프트, 출처 표시는 지금 `generation/openai.py` 안에서 처리합니다.
+
+### 5.4 평가 파트
+
+| 함수 | 상태 | 입력 → 출력 |
+|---|---|---|
+| `score_retrieval(gold_ids, ranked_ids)` | 병합 전 | 문서 ID → `hit`, `mrr`, `recall` |
+| `evaluate_answers(rows, answers)` | 예정 | 평가 셋·답변 → 점수 |
+
+### 5.5 연결과 사용법
+
+| 함수 | 상태 | 역할 |
+|---|---|---|
+| `load_config(path)` | 구현 | 설정 읽기·검증 |
+| `prepare_index(config)` | 구현 | 인덱스를 불러오거나 새로 만듦 |
+| `answer_question(question, store, config)` | 구현 | 검색, 답변, 실행 기록 |
+
+```python
+from bid_mate.config import load_config
+from bid_mate.pipeline import answer_question, prepare_index
+
+config = load_config()
+store = prepare_index(config)  # 처음에는 API 비용 발생
+result = answer_question("○○사업의 예산은?", store, config)
+print(result["answer"])
+```
 
 ## 6. 팀 공통 데이터 이름과 인터페이스
 
-| 이름 | 의미 |
-|---|---|
-| `config` | 실행 설정 |
-| `document_id` | 문서 내부 고유 ID (공고번호와 별개) |
-| `section_id` | 문서 내 섹션 ID |
-| `element_id` | 본문·표·이미지 등 요소 ID |
-| `chunk_id` | 청크 고유 ID |
-| `parent_id` | 연결된 상위 문맥/요소 ID |
-| `metadata` | 원본 파일, 페이지, 제목 등 부가 정보 |
-| `query` | 사용자 질문 |
-| `retrieved_documents` | 검색 결과 |
-| `context` | 생성 모델에 제공할 참고 내용 |
-| `final_answer` | 최종 답변 |
-| `citations` | 답변 근거 및 원본 출처 |
+```python
+# 파싱 결과 (페이지 단위)
+{
+    "document_id": "파일명.hwp",
+    "text": "...",
+    "metadata": {"source": "파일명.hwp", "page": 0},
+}
 
-### 파트 간 데이터 계약에서 결정할 것
+# 청크: 위 필드에 chunk_id 추가
+{
+    "chunk_id": "파일명.hwp__0001",
+    "document_id": "파일명.hwp",
+    "text": "...",
+    "metadata": {...},
+}
 
-1. 검색 결과 한 건의 **필수 필드**: 예) `chunk_id`, `document_id`, `text`, `metadata`.
-2. 출처 표기의 기준: 원본 파일 ID, 섹션, 페이지 등.
-3. 공고번호가 없는 경우: `notice_number: null`을 허용하고 **별도 내부 ID**를 유지.
-4. 표·이미지의 처리 방식: 원본 관계와 참조 ID를 보존하고, 추출 불가능한 내용은 임의로 생성하지 않기.
-5. 실패·빈 결과 처리: 파싱 실패, 검색 결과 없음, 생성 실패의 반환 방식 합의.
-
-> 변수명이 같다는 것만으로 인터페이스가 일치하는 것은 아닙니다. **필드의 타입·필수 여부·의미**도 함께 합의해야 합니다.
-
-## 7. 권장 폴더 구조 (제안)
-
-```text
-project/
-├── README.md                 # 프로젝트 소개 및 실제 실행 명령
-├── pyproject.toml            # 프로젝트 의존성
-├── uv.lock                   # 고정된 의존성
-├── configs/
-│   └── baseline.yaml        # V1 실험 설정
-├── src/
-│   ├── data/                # 데이터 파트
-│   ├── retrieval/           # 검색 파트
-│   └── generation/          # 생성 파트
-├── notebooks/               # 실험·EDA·시각화
-├── outputs/                 # 실험 산출물 (공유 정책 별도 합의)
-└── docs/
-    ├── architecture.md      # 전체 구조 및 파트별 역할
-    └── interfaces.md        # 파트 간 데이터 계약 (필요 시)
+# 검색 결과
+{
+    "query": "...",
+    "hits": [
+        {
+            "rank": 1,
+            "chunk_id": "...",
+            "document_id": "...",
+            "text": "...",
+            "score": -0.98,
+            "metadata": {...},
+        }
+    ],
+}
 ```
 
-실제 V1 폴더 구조를 확인한 뒤 수정하며, **기존 코드를 문서 예시에 억지로 맞추지 않습니다.**
+| 항목 | 규칙 |
+|---|---|
+| `document_id` | 확장자를 포함한 파일명 (한글은 NFC) |
+| `page` | 0부터 시작. HWP는 변환한 PDF 기준 |
+| `score` | 클수록 관련 있음 (FAISS 거리의 부호를 바꾼 값) |
+| 검색 결과 없음 | 빈 `hits`. 생성 단계는 모델을 부르지 않음 |
 
-## 8. 실행 방법 문서화 원칙
+`section_id`, `element_id`, `parent_id`, `notice_number`, 표 구분은 **(예정)** 입니다.
 
-현재 V1의 실제 진입점 파일과 실행 인자를 확인하지 못했으므로 **실행 명령은 확정하지 않습니다.** README에는 확인된 명령만 기재합니다.
+## 7. 폴더 구조
 
-문서화할 실행 유형:
+```text
+bid-mate/
+├── app/cli.py               # 터미널 질문
+├── configs/baseline.yaml    # 실험 설정
+├── src/bid_mate/
+│   ├── config.py
+│   ├── pipeline.py
+│   ├── preprocessing/
+│   ├── chunking/
+│   ├── embedding/
+│   ├── retrieval/
+│   ├── generation/
+│   └── evaluation/          # (예정) 별도 PR
+├── tests/
+├── notebooks/
+├── data/                    # 커밋 금지 (원본, 인덱스)
+├── outputs/                 # 실행 기록, 커밋 금지
+└── docs/
+```
 
-- **환경 준비:** Python 3.12.x 및 `uv sync` 등 실제 저장소에 맞는 절차
-- **데이터 구축:** 원본 문서 → 인덱스 생성
-- **질문 응답:** 기존 인덱스를 이용한 질의 및 답변
-- **파트별 실험:** 개별 파서·검색·생성 실험
-- **평가:** 결과 확인 및 재현 방법
+## 8. 실행 방법
 
-실행 가이드마다 **사전 준비, 명령어, 예상 출력, 오류 시 확인 지점**을 적습니다.
+사전 준비: `.env`에 `OPENAI_API_KEY`를 설정하고 원본 ZIP을 `data/raw/files.zip`에 둡니다.
+
+```sh
+uv sync --locked
+uv run python app/cli.py
+```
+
+| 단계 | 예상 결과 |
+|---|---|
+| 첫 실행 | 인덱스를 만듦 (API 비용 발생) |
+| 다음 실행 | `data/index/`의 인덱스를 다시 사용 |
+| 질문 입력 | 답변과 검색한 문서 위치 출력 |
+| `exit` | 종료 |
+
+| 오류 | 확인 지점 |
+|---|---|
+| ZIP 또는 파일을 찾지 못함 | ZIP 위치, `selected_files`의 파일명 |
+| API 오류 | `.env`의 키, 모델 이름 |
+
+테스트: `uv run pytest`. 평가 실행 방법은 **(예정)** 입니다.
 
 ## 9. 협업 규칙 제안
 
@@ -209,17 +265,17 @@ project/
 - 실제로 존재하지 않는 명령이나 기능을 README에 완료된 것처럼 쓰지 않기
 - 파서의 공식 기능 설명을 실제 RFP 정확도 검증 결과로 오해하지 않기
 
-## 11. V1 확인 후 확정할 체크리스트
+## 11. 확정 체크리스트
 
-- [ ] 실제 V1 폴더 및 실행 진입점 확인
-- [ ] 데이터 준비와 질문 응답이 분리 실행되는지 확인
-- [ ] 각 파트의 실제 입력·출력 타입 확인
+- [x] 실행 진입점: `app/cli.py`
+- [x] 데이터 준비와 질문 응답 분리 (인덱스 저장·재사용)
+- [ ] 각 파트 입력·출력 타입 팀 합의
 - [ ] 공통 ID와 메타데이터 스키마 합의
-- [ ] YAML 도입 범위 및 기본값 합의
-- [ ] Python 3.12.x와 uv 실행 확인
-- [ ] README에 실제 실행 명령과 예상 결과 반영
-- [ ] 오류 처리 및 테스트 방법 정리
-- [ ] 팀원 한 명이 README만 보고 V1 실행 검증
+- [ ] YAML 기본값 합의
+- [ ] README에 실행 명령 반영
+- [ ] 토큰 비용 기록 (임베딩 토큰은 아직 기록하지 않음)
+- [ ] 평가 코드 연결
+- [ ] 팀원 한 명이 README만 보고 실행 검증
 
 ---
 
