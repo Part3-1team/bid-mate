@@ -73,6 +73,20 @@ uvx prek install
 uv sync --locked
 ```
 
+## 베이스라인 실행
+
+1. `.env`에 `OPENAI_API_KEY`를 설정합니다.
+2. 원본 ZIP을 `data/raw/files.zip`에 둡니다.
+3. 읽을 문서는 `configs/baseline.yaml`의 `selected_files`에서 정합니다.
+4. 실행합니다. 처음에는 인덱스를 만들며 API 비용이 듭니다.
+
+```bash
+uv sync --locked
+uv run python app/cli.py
+```
+
+`exit`를 입력하면 종료합니다.
+
 ### RAG 및 모델 실험
 
 | 도구 | 역할 |
