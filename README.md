@@ -67,9 +67,23 @@ uv sync --locked
 | `faiss-cpu` | CPU에서 임베딩 벡터의 유사도를 검색 |
 | `pypdf` | PDF 문서의 텍스트와 메타데이터 추출 |
 | `wandb` | 실험 설정, 평가 지표 및 결과 기록·비교 |
+| `ragas` | LLM으로 답변을 채점하는 평가 지표(Faithfulness, Factual Correctness) 계산 |
 
 `langchain-huggingface`로 로컬 임베딩 모델을 실행하려면 별도 실행 패키지가
 필요할 수 있습니다. `sentence-transformers`는 현재 의존성에 포함하지 않았습니다.
+
+### 평가 노트북 (`notebooks/eval_baseline_v1.ipynb`)
+
+baseline RAG를 평가셋으로 채점하는 노트북입니다. Retrieval 지표(Recall@K, MRR)와
+글자 비교 지표(Key-field EM, Abstention)는 직접 계산하고, LLM 채점 지표는 `ragas`로 계산합니다.
+
+- `ragas`는 `0.4.4`로 고정합니다. 0.4부터 `ragas.metrics.collections`의 새 API를 쓰며,
+  노트북은 `FactualCorrectness`, `Faithfulness`와 `ragas.llms.llm_factory`를 사용합니다.
+  버전을 바꿀 때는 `pyproject.toml`과 노트북의 Colab 설치 셀을 함께 갱신합니다.
+- Colab: 첫 설치 셀을 실행합니다. 로컬: `uv sync --locked`로 같은 버전이 설치됩니다.
+  다만 현재 노트북은 Google Drive 경로와 Colab 비밀값(`google.colab`)을 사용하므로 Colab에서 실행합니다.
+- 평가셋(`평가셋_5문항.csv`)은 RFP 원문 내용을 담고 있어 저장소에 넣지 않고 팀 Google Drive에서 읽습니다.
+- LLM 채점은 OpenAI API 비용이 발생합니다.
 
 ### 데이터 처리 및 공통 기능
 
