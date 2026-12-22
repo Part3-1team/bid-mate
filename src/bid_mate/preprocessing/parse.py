@@ -9,7 +9,6 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-import rhwp
 from langchain_community.document_loaders import PyPDFLoader
 from pypdf import PdfReader
 
@@ -98,6 +97,17 @@ def _load_pdf(path: Path) -> list[dict[str, Any]]:
 
 def _load_hwp(path: Path) -> list[dict[str, Any]]:
     """HWP를 PDF로 변환해 읽습니다. page는 변환한 PDF 기준입니다."""
+    # rhwp-python의 Linux 휠은 import 단계에서 실패할 수 있습니다(번들 freetype 문제).
+    # HWP를 읽지 않는 실행(PDF 파싱, 저장된 인덱스 재사용, 테스트)이 막히지 않도록
+    # HWP를 실제로 읽을 때만 불러옵니다.
+    try:
+        import rhwp
+    except ImportError as error:
+        raise RuntimeError(
+            f"rhwp를 불러오지 못해 HWP를 읽을 수 없습니다: {path.name}. "
+            "Linux/WSL에서는 rhwp-python 휠의 freetype 호환성 문제일 수 있습니다. "
+            f"원인: {error}"
+        ) from error
     reader = PdfReader(io.BytesIO(rhwp.parse(str(path)).render_pdf()))
     documents = []
     for index, page in enumerate(reader.pages):
