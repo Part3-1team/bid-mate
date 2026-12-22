@@ -81,7 +81,7 @@ uv run python app/cli.py
 | `hits` | 검색된 청크 ID와 점수 (본문은 기록하지 않음) |
 | `generation_seconds`, `usage` | 답변 생성 시간, 토큰 사용량 |
 
-인덱스(`data/index/`)는 커밋하지 않습니다.
+인덱스(`data/index/`)와 실행 기록(`outputs/runs.jsonl`)은 Git에서 제외되어 커밋되지 않습니다.
 
 ## D. 평가 실행
 
