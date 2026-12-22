@@ -1,6 +1,7 @@
 """인덱스 준비와 질문 응답 흐름을 연결합니다."""
 
 import json
+import time
 from datetime import datetime
 from typing import Any
 
@@ -34,8 +35,13 @@ def answer_question(
     config: dict[str, Any],
     *,
     history: tuple[str, str] | None = None,
+    include_details: bool = False,
 ) -> dict[str, Any]:
-    """검색하고 답변한 뒤 실행 기록을 남깁니다."""
+    """검색하고 답변한 뒤 실행 기록을 남깁니다.
+
+    평가 시에는 검색 순서와 실제 참고 청크, 전체 응답 시간을 함께 반환합니다.
+    """
+    started = time.perf_counter()
     search_query = question
     generation_question = question
     if history is not None:
@@ -48,6 +54,10 @@ def answer_question(
         )
     hits = retrieve_documents(search_query, store, config)["hits"]
     result = generate_answer(generation_question, hits, config)
+    if include_details:
+        result["contexts"] = [hit["text"] for hit in hits]
+        result["ranked_sources"] = [hit["document_id"] for hit in hits]
+        result["latency"] = time.perf_counter() - started
     _log_run(question, hits, result, config)
     return result
 
