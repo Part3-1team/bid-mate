@@ -36,11 +36,11 @@ def test_evaluation_config_uses_baseline_rag_settings():
     for name in RAG_SECTIONS:
         assert evaluation[name] == baseline[name]
     assert evaluation["data"]["zip_path"] == baseline["data"]["zip_path"]
-    # 대상 문서만 평가 문항의 근거 문서로 다르게 씁니다.
-    assert evaluation["data"]["selected_files"] != baseline["data"]["selected_files"]
+    # 평가 대상은 검수 평가셋의 10개 문서입니다.
+    assert len(evaluation["data"]["selected_files"]) == 10
     assert evaluation["config_file"] == "configs/evaluation.yaml"
     assert evaluation["evaluation"]["dataset_path"] == (
-        ROOT / "data" / "raw" / "evaluation" / "eval_5_questions.jsonl"
+        ROOT / "data" / "raw" / "evaluation" / "eval_43_questions.jsonl"
     )
     assert evaluation["evaluation"]["output_dir"] == ROOT / "outputs"
 
@@ -234,13 +234,14 @@ def test_evaluation_run_uses_config_dataset_and_pipeline(tmp_path, monkeypatch):
     seen = {}
     monkeypatch.setattr(evaluation_run, "prepare_index", lambda cfg: "store")
 
-    def fake_answer(question, store, cfg):
+    def fake_answer(question, store, cfg, *, history=None):
         seen["config"] = cfg
+        seen.setdefault("history", []).append(history)
         return {"answer": "생성", "sources": ["a.hwp, 1쪽"]}
 
     monkeypatch.setattr(evaluation_run, "answer_question", fake_answer)
 
-    evaluation_run.main()
+    evaluation_run.main([])
 
     expected = real_load()
     for name in RAG_SECTIONS:
@@ -252,4 +253,5 @@ def test_evaluation_run_uses_config_dataset_and_pipeline(tmp_path, monkeypatch):
     results = [
         json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()
     ]
-    assert [r["status"] for r in results] == ["completed", "skipped"]
+    assert [r["status"] for r in results] == ["completed", "completed"]
+    assert seen["history"] == [None, ("질문1", "생성")]

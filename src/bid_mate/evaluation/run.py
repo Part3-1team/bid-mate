@@ -1,6 +1,8 @@
 """베이스라인으로 평가 문항을 실행하고 결과를 저장합니다."""
 
+import argparse
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -24,7 +26,18 @@ def load_evaluation_config(path: Path = EVALUATION_CONFIG) -> dict[str, Any]:
     return config
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="베이스라인 평가를 실행합니다.")
+    parser.add_argument(
+        "--resume", type=Path, help="완료 문항을 재사용할 기존 평가 결과"
+    )
+    args = parser.parse_args(argv)
+    previous_results = load_dataset(args.resume) if args.resume else []
+    completed = {
+        result["question_id"]: result
+        for result in previous_results
+        if result["status"] == "completed"
+    }
     config = load_evaluation_config()
     evaluation = config["evaluation"]
     dataset_path = evaluation["dataset_path"]
@@ -41,20 +54,24 @@ def main() -> None:
         question_id = item["question_id"]
         question = item["question"]
 
-        if "다중 턴" in item["turn"]:
-            results.append(
-                {
-                    "question_id": question_id,
-                    "question": question,
-                    "status": "skipped",
-                    "reason": "대화 기록 미지원",
-                }
-            )
-            print(f"\n{question_id}: 건너뜀 (대화 기록 미지원)")
+        if question_id in completed:
+            results.append(completed[question_id])
             continue
 
-        # CLI와 같은 검색·생성 흐름을 쓰고, 실행 기록도 outputs/runs.jsonl에 남깁니다.
-        answer = answer_question(question, store, config)
+        previous = re.search(r"\(([^)]+)\)", item["turn"])
+        if previous:
+            prior_id = previous.group(1)
+            prior = completed.get(prior_id)
+            if prior is None:
+                raise ValueError(f"이전 대화 결과가 없습니다: {prior_id}")
+            answer = answer_question(
+                question,
+                store,
+                config,
+                history=(prior["question"], prior["response"]),
+            )
+        else:
+            answer = answer_question(question, store, config)
 
         results.append(
             {
@@ -66,6 +83,8 @@ def main() -> None:
                 "status": "completed",
             }
         )
+
+        completed[question_id] = results[-1]
 
         print(f"\n[{question_id}] {question}")
         print("모범 답안:", item["answer"])
