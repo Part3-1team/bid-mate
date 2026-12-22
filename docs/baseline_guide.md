@@ -1,49 +1,105 @@
 # 베이스라인 사용 가이드
 
-저장소 루트의 터미널에서 실행합니다.
+모든 명령은 저장소 루트(`bid-mate/`)의 터미널에서 실행합니다.
+평가 실행은 [평가 실행 안내](evaluation_guide.md)를 봅니다.
 
-## 1. 처음 한 번
+## A. 최초 환경 설정
+
+처음 한 번만 실행합니다.
 
 ```sh
+# 1. uv 설치 (이미 있으면 생략)
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# 2. 저장소 받기
+git clone https://github.com/Part3-1team/bid-mate.git
+cd bid-mate
+
+# 3. 팀과 같은 버전으로 가상환경·패키지 설치 (uv.lock 기준)
 uv sync --locked
+
+# 4. API 키 파일 만들기
+cp .env.example .env
+
+# 5. Commit 전 자동 검사 설치
 uvx prek install
 ```
 
-- `.env`에 `OPENAI_API_KEY`를 넣습니다. 커밋하지 않습니다.
-- 원본 ZIP을 `data/raw/files.zip`에 둡니다. 팀에서 정한 경로로 받습니다.
+`.env`를 열어 `OPENAI_API_KEY=` 뒤에 키를 넣습니다. `.env`는 커밋하지 않습니다.
 
-## 2. 읽을 문서 정하기
+## B. 데이터 준비
 
-`configs/baseline.yaml`의 `selected_files`에 ZIP 안의 파일명을 적습니다.
-`[]`이면 전체를 읽으며 시간과 비용이 늘어납니다.
+```sh
+mkdir -p data/raw
+```
 
-## 3. 질문하기
+| 준비물 | 위치 | 비고 |
+| --- | --- | --- |
+| 원본 ZIP | `data/raw/files.zip` | 받은 ZIP의 이름을 `files.zip`으로 바꿉니다. 다른 이름이면 읽지 못합니다. |
+| 대상 문서 | `configs/baseline.yaml`의 `data.selected_files` | ZIP 안의 파일명을 적습니다. `[]`이면 ZIP 안의 HWP·PDF 전체를 읽으며 시간과 비용이 늘어납니다. |
+| 평가셋 | [평가 실행 안내](evaluation_guide.md) 참고 | 베이스라인 실행에는 필요 없습니다. |
+
+`data/`는 Git에 올라가지 않습니다.
+
+## C. 베이스라인 실행
 
 ```sh
 uv run python app/cli.py
 ```
 
-`>` 뒤에 질문을 입력하고, 끝낼 때는 `exit`를 입력합니다.
-질문은 하나씩 처리하므로 기관명이나 사업명을 함께 적습니다.
+1. 시작하면 `인덱스를 준비하는 중입니다...`가 출력됩니다.
+   - **첫 실행:** 대상 문서를 파싱·청킹하고 임베딩해 `data/index/<12자리>/`에 인덱스를 저장합니다. 임베딩 API 비용이 듭니다.
+   - **다음 실행:** 같은 조건의 인덱스가 있으면 다시 만들지 않고 불러옵니다.
+2. `질문을 입력하세요. 끝내려면 exit`가 나오면 `>` 뒤에 질문을 입력합니다.
+   - 질문은 하나씩 처리하며 이전 대화를 기억하지 않습니다. 기관명이나 사업명을 함께 적습니다.
+   - 답변 아래에 `검색한 문서 위치`가 출력됩니다.
+3. 끝낼 때는 `exit`를 입력합니다. `Ctrl+C`, `Ctrl+D`로도 끝납니다.
 
-## 4. 설정 바꾸기
+### 인덱스를 새로 만드는 조건
 
-| 설정 | 의미 | 바꾸면 |
-| --- | --- | --- |
-| `chunking.chunk_size` | 청크 글자 수 | 인덱스를 새로 만듦 |
-| `chunking.chunk_overlap` | 겹치는 글자 수 | 인덱스를 새로 만듦 |
-| `embedding.model` | 임베딩 모델 | 인덱스를 새로 만듦 |
-| `retrieval.top_k` | 검색 청크 수 | 기존 인덱스 사용 |
-| `generation.model` | 답변 모델 | 기존 인덱스 사용 |
-
-인덱스는 `data/index/`, 질문 기록은 `outputs/runs.jsonl`에 저장합니다.
-둘 다 커밋하지 않습니다.
-
-## 5. 자주 나는 문제
-
-| 증상 | 확인 |
+| 바뀐 것 | 인덱스 |
 | --- | --- |
-| ZIP 파일을 찾을 수 없음 | `data/raw/files.zip` 위치 |
-| ZIP에서 찾지 못한 파일 | `selected_files`의 파일명 |
-| API 키 오류 | `.env`의 `OPENAI_API_KEY` |
-| `No module named bid_mate` | `uv sync --locked` 후 `uv run`으로 실행 |
+| `data/raw/files.zip` 파일 내용 | 새로 만듦 |
+| `data.selected_files` | 새로 만듦 |
+| `chunking.chunk_size`, `chunking.chunk_overlap` | 새로 만듦 |
+| `embedding.provider`, `embedding.model` | 새로 만듦 |
+| `src/bid_mate/preprocessing/parse.py`, `src/bid_mate/chunking/split.py` 코드 | 새로 만듦 |
+| `retrieval.top_k` | 기존 인덱스 사용 |
+| `generation.model` | 기존 인덱스 사용 |
+
+이전 인덱스 폴더는 지우지 않고 남습니다. 필요 없으면 직접 지웁니다.
+
+### 실행 기록
+
+질문할 때마다 `outputs/runs.jsonl`에 한 줄씩 추가됩니다.
+
+| 항목 | 내용 |
+| --- | --- |
+| `config_file` | 사용한 설정 파일 (`configs/baseline.yaml`) |
+| `selected_files` | 대상 문서 |
+| `settings` | 청킹·임베딩·검색·생성 설정 |
+| `hits` | 검색된 청크 ID와 점수 (본문은 기록하지 않음) |
+| `generation_seconds`, `usage` | 답변 생성 시간, 토큰 사용량 |
+
+인덱스(`data/index/`)는 커밋하지 않습니다.
+
+## D. 평가 실행
+
+[평가 실행 안내](evaluation_guide.md)를 봅니다. 평가는 `configs/evaluation.yaml`을 쓰며,
+RAG 설정은 이 문서의 `configs/baseline.yaml`을 그대로 상속합니다.
+
+## E. 오류 대응
+
+CLI는 시작할 때 오류가 나면 `시작할 수 없습니다: <원인>`을 출력하고 끝납니다.
+
+| 출력 | 원인 | 해결 |
+| --- | --- | --- |
+| `No such file or directory: '.../data/raw/files.zip'` | ZIP 위치나 이름이 다름 | `data/raw/files.zip`인지 확인 |
+| `ZIP에서 찾지 못한 파일: ...` | `selected_files`의 파일명이 ZIP 안 파일명과 다름 | ZIP 안 파일명을 그대로 복사해 적기 |
+| `ZIP 안에 같은 파일명이 있습니다` | ZIP 안에 같은 이름의 문서가 둘 이상 | ZIP 구성 확인 |
+| `문서에서 텍스트를 추출하지 못했습니다` / `인덱스를 만들 청크가 없습니다` | 대상 문서에서 글자를 읽지 못함 | 다른 문서로 바꾸거나 파싱 담당에게 공유 |
+| `Missing credentials ... OPENAI_API_KEY` | API 키가 없음 | `.env`의 `OPENAI_API_KEY` 확인 |
+| `chunk_overlap은 0 이상, chunk_size 미만이어야 합니다` / `retrieval.top_k는 1 이상의 정수여야 합니다` | 설정값 오류 | `configs/baseline.yaml` 값 수정 |
+| 인덱스를 불러오다 오류 (이전 실행이 중간에 끊긴 경우 등) | 인덱스 파일 손상 | 해당 `data/index/<12자리>/` 폴더를 지우고 다시 실행 (다시 만들며 비용 발생) |
+| `No module named bid_mate` | 가상환경 밖에서 실행 | `uv sync --locked` 후 `uv run`으로 실행 |
+| `uv sync --locked` 실패 | `pyproject.toml`과 `uv.lock`이 맞지 않음 | 최신 브랜치를 받은 뒤 다시 실행, 계속되면 팀에 공유 |

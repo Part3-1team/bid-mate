@@ -1,40 +1,73 @@
 # 베이스라인 평가 실행 안내
 
+모든 명령은 저장소 루트(`bid-mate/`)의 터미널에서 실행합니다.
+환경 설정과 원본 ZIP 준비는 [베이스라인 사용 가이드](baseline_guide.md)의 A·B를 먼저 마칩니다.
+
+## 설정: 베이스라인과 같은 조건
+
+평가는 `configs/evaluation.yaml`을 씁니다. 이 파일은 `base: baseline.yaml`로
+`configs/baseline.yaml`을 상속하고, 다른 값만 적습니다.
+
+| 항목 | 평가에서 쓰는 값 |
+| --- | --- |
+| 원본 ZIP, 파싱 | 베이스라인과 같음 (`data/raw/files.zip`, 같은 파싱 코드) |
+| 청킹, 임베딩, 검색(`top_k`), 생성 모델 | 베이스라인과 같음 (`baseline.yaml` 값을 그대로 사용) |
+| **대상 문서(`data.selected_files`)** | **다름.** 평가 문항의 정답 근거 문서 2개를 읽습니다. 베이스라인은 데모용 문서 1개입니다. |
+| 평가셋·결과 경로(`evaluation`) | 평가에만 있음 |
+
+청킹·모델 등을 바꿔 실험할 때는 `baseline.yaml`을 바꾸면 평가에도 그대로 반영됩니다.
+평가에서만 다르게 쓰려면 `evaluation.yaml`에 그 항목만 적고, 이유를 주석으로 남깁니다.
+
 ## 준비
 
-1. 팀에서 공유한 평가셋을 준비해 아래 경로에 둡니다.
+1. 팀에서 공유한 평가셋을 아래 경로에 둡니다. `data/`는 Git에 올라가지 않습니다.
+
+   ```sh
+   mkdir -p data/raw/evaluation
+   ```
 
    ```text
    data/raw/evaluation/eval_5_questions.jsonl
    ```
 
-2. 원본 문서 ZIP을 `data/raw/files.zip`에 둡니다.
-3. `.env`에 `OPENAI_API_KEY`를 설정합니다.
-4. `configs/evaluation.yaml`의 대상 문서와 모델 설정을 확인합니다.
+   다른 평가셋을 쓰려면 `configs/evaluation.yaml`의 `evaluation.dataset_path`를 바꿉니다.
+
+2. 원본 ZIP이 `data/raw/files.zip`에 있고, `.env`에 `OPENAI_API_KEY`가 있는지 확인합니다.
 
 ## 평가 실행
 
-저장소 루트에서 실행합니다.
-
-```bash
+```sh
 uv run python -m bid_mate.evaluation.run
 ```
 
-평가 결과는 `outputs/evaluation_날짜_시간.jsonl`에 저장됩니다.
-실행 시 문서 텍스트가 OpenAI API로 전송될 수 있으며 비용이 발생합니다.
+- 시작할 때 사용한 설정 파일과 평가셋 경로를 출력합니다.
+- 인덱스는 베이스라인과 같은 규칙으로 만들거나 다시 씁니다. 대상 문서가 달라 처음 한 번은 평가용 인덱스를 새로 만듭니다.
+- 문항마다 CLI와 같은 검색·생성 흐름(`bid_mate.pipeline.answer_question`)으로 답변을 만들고, 질문 기록을 `outputs/runs.jsonl`에 남깁니다.
+- 결과는 `outputs/evaluation_날짜_시간.jsonl`에 저장되고, 마지막 줄에 경로가 출력됩니다. 결과 폴더는 `evaluation.output_dir`에서 바꿀 수 있습니다.
+- 실행 시 문서 텍스트가 OpenAI API로 전송되며 비용이 발생합니다.
 
 ## 기본 채점
 
-평가 실행 후 출력된 결과 파일 경로를 사용합니다.
+평가 실행 후 출력된 결과 파일 경로를 넣습니다. 채점은 API를 부르지 않습니다.
 
-```bash
-uv run python -m bid_mate.evaluation.score 결과파일경로
+```sh
+uv run python -m bid_mate.evaluation.score outputs/evaluation_날짜_시간.jsonl
 ```
+
+평가셋은 평가 실행과 같은 `evaluation.dataset_path`에서 읽습니다.
 
 - `source_recall`: 정답 문서 중 검색된 문서의 비율
 - `key_field_match`: 답변에 핵심 값 문자열이 모두 포함됐는지 여부
 - `None`: 해당 지표의 채점 대상이 아님
 - `skipped`: 평가를 실행하지 않은 문항
+
+## 오류 대응
+
+| 출력 | 해결 |
+| --- | --- |
+| `FileNotFoundError: 평가셋을 찾을 수 없습니다: ...` | `data/raw/evaluation/eval_5_questions.jsonl` 위치, 또는 `evaluation.dataset_path` 확인 |
+| `ValueError: 설정에 evaluation.dataset_path가 없습니다.` | `configs/evaluation.yaml`의 `evaluation` 섹션 확인 |
+| ZIP·API 키·설정값 오류 | [베이스라인 사용 가이드 E. 오류 대응](baseline_guide.md#e-오류-대응) 참고 |
 
 ## 현재 제한 사항
 

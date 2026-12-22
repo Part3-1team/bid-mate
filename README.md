@@ -59,7 +59,7 @@ uv sync --locked
 cp .env.example .env
 
 # 5. 데이터 폴더 만들기 (Git에 올라가지 않는 폴더)
-mkdir -p data/raw data/processed
+mkdir -p data/raw/evaluation data/processed
 
 # 6. Commit 전 자동 검사(pre-commit hook) 설치 (clone마다 한 번)
 uvx prek install
@@ -70,7 +70,7 @@ uvx prek install
 | 1. uv 설치 | 프로젝트의 패키지 관리 도구를 설치합니다. |
 | 3. `uv sync --locked` | `uv.lock`에 적힌 정확한 버전으로 Python 3.12 가상환경(`.venv`)과 라이브러리를 설치합니다. |
 | 4. `.env` 만들기 | API 키를 넣을 로컬 전용 파일입니다. `.env.example`의 변수(`OPENAI_API_KEY`, `WANDB_API_KEY`)에 값을 채웁니다. Git에 올리지 않습니다. |
-| 5. `data/` 만들기 | 원본 RFP 문서(`raw/`)와 전처리 결과(`processed/`)를 둘 폴더입니다. |
+| 5. `data/` 만들기 | 원본 RFP 문서(`raw/files.zip`), 평가셋(`raw/evaluation/`), 전처리 결과(`processed/`)를 둘 폴더입니다. |
 | 6. `uvx prek install` | `git commit` 때마다 [Commit 전 자동 검사](#commit-전-자동-검사)가 실행되도록 Git hook을 등록합니다. |
 
 ## 사용 도구
@@ -87,14 +87,29 @@ uv sync --locked
 1. `.env`에 `OPENAI_API_KEY`를 설정합니다.
 2. 원본 ZIP을 `data/raw/files.zip`에 둡니다.
 3. 읽을 문서는 `configs/baseline.yaml`의 `selected_files`에서 정합니다.
-4. 실행합니다. 처음에는 인덱스를 만들며 API 비용이 듭니다.
+4. 실행합니다. 처음에는 인덱스를 만들며 API 비용이 듭니다. 다음부터는 같은 조건의 인덱스를 다시 씁니다.
 
 ```bash
 uv sync --locked
 uv run python app/cli.py
 ```
 
-`exit`를 입력하면 종료합니다.
+`exit`를 입력하면 종료합니다. 자세한 절차와 오류 대응은 [베이스라인 사용 가이드](docs/baseline_guide.md)를 봅니다.
+
+## 평가 실행
+
+`configs/evaluation.yaml`은 `configs/baseline.yaml`을 상속하므로 RAG 설정이 같고, 대상 문서만 평가 문항의 근거 문서로 다릅니다.
+평가셋은 `data/raw/evaluation/eval_5_questions.jsonl`에 둡니다.
+
+```bash
+# 평가 실행 (API 비용 발생) → outputs/evaluation_날짜_시간.jsonl 저장
+uv run python -m bid_mate.evaluation.run
+
+# 기본 채점 (API 호출 없음)
+uv run python -m bid_mate.evaluation.score outputs/evaluation_날짜_시간.jsonl
+```
+
+자세한 내용은 [평가 실행 안내](docs/evaluation_guide.md)를 봅니다.
 
 ### RAG 및 모델 실험
 
