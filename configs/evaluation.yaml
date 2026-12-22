@@ -19,6 +19,6 @@ data:
     - "국가철도공단_철도인프라 디지털트윈 정보화전략계획(ISP) 수립 용역(변.hwp"
 
 evaluation:
-  # 저장소 루트 기준 경로입니다. 평가셋은 커밋하지 않습니다(data/는 Git 제외).
+  # 저장소 루트 기준 경로입니다. 평가셋은 커밋하지 않습니다(data/는 Git 제외), 평가셋이 추가된다면 해당 경로에 맞춰 수정합니다.
   dataset_path: data/raw/evaluation/eval_43_questions.jsonl
   output_dir: outputs
