@@ -48,6 +48,8 @@ def _log_run(
     record = {
         "time": datetime.now().isoformat(timespec="seconds"),
         "question": question,
+        "config_file": config.get("config_file"),
+        "selected_files": config["data"].get("selected_files") or [],
         "settings": {
             name: config[name]
             for name in ("chunking", "embedding", "retrieval", "generation")

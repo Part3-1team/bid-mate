@@ -3,17 +3,37 @@
 import json
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
-from bid_mate.config import load_config
+from bid_mate.config import ROOT, load_config
 from bid_mate.evaluation.dataset import load_dataset
-from bid_mate.generation.openai import generate_answer
-from bid_mate.pipeline import prepare_index
-from bid_mate.retrieval.search import retrieve_documents
+from bid_mate.pipeline import answer_question, prepare_index
+
+EVALUATION_CONFIG = ROOT / "configs" / "evaluation.yaml"
+
+
+def load_evaluation_config(path: Path = EVALUATION_CONFIG) -> dict[str, Any]:
+    """평가 설정을 읽고 평가셋·결과 경로를 저장소 루트 기준으로 바꿉니다."""
+    config = load_config(path)
+    evaluation = config.get("evaluation")
+    if not evaluation or not evaluation.get("dataset_path"):
+        raise ValueError("설정에 evaluation.dataset_path가 없습니다.")
+    for name, default in (("dataset_path", None), ("output_dir", "outputs")):
+        value = Path(evaluation.get(name) or default)
+        evaluation[name] = value if value.is_absolute() else ROOT / value
+    return config
 
 
 def main() -> None:
-    config = load_config(Path("configs/evaluation.yaml"))
-    rows = load_dataset(Path("data/raw/evaluation/eval_5_questions.jsonl"))
+    config = load_evaluation_config()
+    evaluation = config["evaluation"]
+    dataset_path = evaluation["dataset_path"]
+    if not dataset_path.is_file():
+        raise FileNotFoundError(f"평가셋을 찾을 수 없습니다: {dataset_path}")
+
+    rows = load_dataset(dataset_path)
+    print("설정 파일:", config["config_file"])
+    print("평가셋:", dataset_path)
     store = prepare_index(config)
     results = []
 
@@ -33,8 +53,8 @@ def main() -> None:
             print(f"\n{question_id}: 건너뜀 (대화 기록 미지원)")
             continue
 
-        hits = retrieve_documents(question, store, config)["hits"]
-        answer = generate_answer(question, hits, config)
+        # CLI와 같은 검색·생성 흐름을 쓰고, 실행 기록도 outputs/runs.jsonl에 남깁니다.
+        answer = answer_question(question, store, config)
 
         results.append(
             {
@@ -52,8 +72,8 @@ def main() -> None:
         print("생성 답변:", answer["answer"])
         print("검색된 출처:", *answer["sources"], sep="\n")
 
-    output_dir = Path("outputs")
-    output_dir.mkdir(exist_ok=True)
+    output_dir = evaluation["output_dir"]
+    output_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     output_path = output_dir / f"evaluation_{timestamp}.jsonl"
 
