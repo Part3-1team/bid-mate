@@ -222,8 +222,25 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
+# macOS Finder metadata
+.DS_Store
+
 # Project data and local environment
 data/
 *.pdf
 *.hwp
 myenv/
+*.hwpx
+
+# Node.js dependencies (kordoc, installed with npm ci)
+node_modules/
+
+# Experiment tracking and vector indexes
+wandb/
+chroma_db/
+*.faiss
+
+# Run logs and evaluation results (local only; add official results with git add -f)
+outputs/*.jsonl
+# Large intermediate output (backup: team Drive 입찰메이트_팀문서함/outputs/01_data/)
+outputs/pdf_page_stats.csv
