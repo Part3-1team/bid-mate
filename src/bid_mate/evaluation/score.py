@@ -52,7 +52,7 @@ def score_result(item: dict, result: dict) -> dict:
 
 
 def main() -> None:
-    dataset_path = Path("data/raw/evaluation/eval_5_questions.jsonl")
+    dataset_path = Path("data/raw/evaluation/eval_43_questions.jsonl")
     parser = argparse.ArgumentParser(description="평가 결과를 채점합니다.")
     parser.add_argument("result_path", type=Path, help="채점할 JSONL 결과 파일")
     args = parser.parse_args()

@@ -1,6 +1,8 @@
 """베이스라인으로 평가 문항을 실행하고 결과를 저장합니다."""
 
+import argparse
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -12,8 +14,19 @@ from bid_mate.retrieval.search import retrieve_documents
 
 
 def main() -> None:
-    config = load_config(Path("configs/evaluation.yaml"))
-    rows = load_dataset(Path("data/raw/evaluation/eval_5_questions.jsonl"))
+    parser = argparse.ArgumentParser(description="베이스라인 평가를 실행합니다.")
+    parser.add_argument(
+        "--resume", type=Path, help="완료 문항을 재사용할 기존 평가 결과"
+    )
+    args = parser.parse_args()
+    previous_results = load_dataset(args.resume) if args.resume else []
+    completed = {
+        result["question_id"]: result
+        for result in previous_results
+        if result["status"] == "completed"
+    }
+    config = load_config(Path("configs/baseline.yaml"))
+    rows = load_dataset(Path("data/raw/evaluation/eval_43_questions.jsonl"))
     store = prepare_index(config)
     results = []
 
@@ -21,20 +34,27 @@ def main() -> None:
         question_id = item["question_id"]
         question = item["question"]
 
-        if "다중 턴" in item["turn"]:
-            results.append(
-                {
-                    "question_id": question_id,
-                    "question": question,
-                    "status": "skipped",
-                    "reason": "대화 기록 미지원",
-                }
-            )
-            print(f"\n{question_id}: 건너뜀 (대화 기록 미지원)")
+        if question_id in completed:
+            results.append(completed[question_id])
             continue
 
-        hits = retrieve_documents(question, store, config)["hits"]
-        answer = generate_answer(question, hits, config)
+        previous = re.search(r"\(([^)]+)\)", item["turn"])
+        search_query = question
+        generation_question = question
+        if previous:
+            prior_id = previous.group(1)
+            prior = completed.get(prior_id)
+            if prior is None:
+                raise ValueError(f"이전 대화 결과가 없습니다: {prior_id}")
+            search_query = f"{prior['question']} {question}"
+            generation_question = (
+                f"이전 질문: {prior['question']}\n"
+                f"이전 답변: {prior['response']}\n"
+                f"후속 질문: {question}"
+            )
+
+        hits = retrieve_documents(search_query, store, config)["hits"]
+        answer = generate_answer(generation_question, hits, config)
 
         results.append(
             {
@@ -46,6 +66,8 @@ def main() -> None:
                 "status": "completed",
             }
         )
+
+        completed[question_id] = results[-1]
 
         print(f"\n[{question_id}] {question}")
         print("모범 답안:", item["answer"])
