@@ -1,0 +1,16 @@
+# 평가 설정
+# 청킹·임베딩·검색·생성 등 RAG 설정은 baseline.yaml을 그대로 씁니다.
+# 아래에는 baseline.yaml과 다르게 쓰는 값만 적습니다.
+base: baseline.yaml
+
+data:
+  # [baseline과 다름] 평가 문항의 정답 근거 문서만 읽습니다.
+  # baseline.yaml은 데모용 문서 1개를 읽습니다.
+  selected_files:
+    - "한국연구재단_2024년 대학산학협력활동 실태조사 시스템(UICC) 기능개선.hwp"
+    - "인천광역시_도시계획위원회 통합관리시스템 구축용역.hwp"
+
+evaluation:
+  # 저장소 루트 기준 경로입니다. 평가셋은 커밋하지 않습니다(data/는 Git 제외).
+  dataset_path: data/raw/evaluation/eval_5_questions.jsonl
+  output_dir: outputs

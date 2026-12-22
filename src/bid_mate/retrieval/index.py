@@ -1,0 +1,83 @@
+"""FAISS 인덱스를 만들고 저장하고 불러옵니다."""
+
+import hashlib
+import json
+import time
+from pathlib import Path
+from typing import Any
+
+from langchain_community.vectorstores import FAISS
+from langchain_core.documents import Document
+from langchain_core.embeddings import Embeddings
+
+from bid_mate.config import ROOT
+
+# 이 코드가 바뀌면 청크가 달라질 수 있어 인덱스를 새로 만듭니다.
+PIPELINE_FILES = ("preprocessing/parse.py", "chunking/split.py")
+
+
+def get_index_dir(config: dict[str, Any]) -> Path:
+    """데이터·파싱·청킹·임베딩 설정에 따라 다른 폴더 경로를 반환합니다."""
+    with config["data"]["zip_path"].open("rb") as file:
+        data_hash = hashlib.file_digest(file, "sha256").hexdigest()
+
+    package_dir = Path(__file__).resolve().parents[1]
+    key = {
+        "data": data_hash,
+        "selected_files": sorted(config["data"].get("selected_files") or []),
+        "chunking": config["chunking"],
+        "embedding": config["embedding"],
+        "code": [
+            (package_dir / name).read_text(encoding="utf-8") for name in PIPELINE_FILES
+        ],
+    }
+    digest = hashlib.sha256(
+        json.dumps(key, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+    return ROOT / "data" / "index" / digest[:12]
+
+
+def load_index(index_dir: Path, embeddings: Embeddings) -> FAISS | None:
+    """저장된 인덱스가 있으면 불러오고, 없으면 None을 반환합니다."""
+    if not (index_dir / "meta.json").is_file():
+        return None
+    # pickle을 읽으므로 이 컴퓨터에서 직접 만든 인덱스만 불러와야 합니다.
+    return FAISS.load_local(
+        str(index_dir), embeddings, allow_dangerous_deserialization=True
+    )
+
+
+def build_index(
+    chunks: list[dict[str, Any]], embeddings: Embeddings, index_dir: Path
+) -> FAISS:
+    """청크를 임베딩해 인덱스를 만들고 저장합니다."""
+    if not chunks:
+        raise ValueError("인덱스를 만들 청크가 없습니다.")
+
+    documents = [
+        Document(
+            page_content=chunk["text"],
+            metadata={
+                **chunk["metadata"],
+                "chunk_id": chunk["chunk_id"],
+                "document_id": chunk["document_id"],
+            },
+        )
+        for chunk in chunks
+    ]
+
+    started = time.perf_counter()
+    store = FAISS.from_documents(
+        documents, embeddings, ids=[chunk["chunk_id"] for chunk in chunks]
+    )
+    elapsed = time.perf_counter() - started
+
+    store.save_local(str(index_dir))
+    # meta.json은 저장이 끝났다는 표시이므로 마지막에 씁니다.
+    meta = {
+        "chunk_count": len(chunks),
+        "dimension": store.index.d,
+        "indexing_seconds": round(elapsed, 2),
+    }
+    (index_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return store
