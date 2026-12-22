@@ -1,0 +1,21 @@
+# 베이스라인 설정 (시나리오 B)
+data:
+  zip_path: data/raw/files.zip
+  # 비우면([]) ZIP 안의 HWP·PDF 전체를 읽습니다.
+  selected_files:
+    - "한국수자원공사_용인 첨단 시스템반도체 국가산단 용수공급사업 타당성.hwp"
+
+chunking:
+  chunk_size: 500      # 글자 수 기준
+  chunk_overlap: 100
+
+embedding:
+  provider: openai
+  model: text-embedding-3-small
+
+retrieval:
+  top_k: 5
+
+generation:
+  provider: openai
+  model: gpt-6-luna
