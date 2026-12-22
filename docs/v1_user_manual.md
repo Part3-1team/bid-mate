@@ -3,7 +3,7 @@
 > **문서 상태:** 베이스라인 분리 코드 기준 초안 (팀 합의 전)
 > **대상:** 데이터 · 검색 · 생성 파트 전체 팀원
 > **기준:** Python 3.12.x, uv 기반 개발 환경
-> **주의:** 이슈 #16의 분리 코드를 기준으로 적었습니다. PR 병합 전에는 `main`과 다를 수 있고, **(예정)** 표시는 아직 구현하지 않은 내용입니다.
+> **주의:** 이슈 #16의 분리 코드와 #22의 평가 연결을 기준으로 적었습니다. PR 병합 전에는 `main`과 다를 수 있고, **(예정)** 표시는 아직 구현하지 않은 내용입니다.
 
 ## 1. 문서 목적
 
@@ -141,8 +141,13 @@ generation:
 
 | 함수 | 상태 | 입력 → 출력 |
 |---|---|---|
+| `load_dataset(path)` | 구현 | JSONL 평가셋 → 문항 목록 |
+| `load_evaluation_config(path)` | 구현 | `configs/evaluation.yaml` 읽기 (`baseline.yaml` 상속) |
+| `score_result(item, result)` | 구현 | 문항·결과 → `source_recall`, `key_field_match` |
 | `score_retrieval(gold_ids, ranked_ids)` | 병합 전 | 문서 ID → `hit`, `mrr`, `recall` |
 | `evaluate_answers(rows, answers)` | 예정 | 평가 셋·답변 → 점수 |
+
+평가 실행(`bid_mate.evaluation.run`)은 `pipeline.answer_question`으로 답변을 만듭니다. 위치는 `src/bid_mate/evaluation/`입니다.
 
 ### 5.5 연결과 사용법
 
@@ -210,7 +215,9 @@ print(result["answer"])
 ```text
 bid-mate/
 ├── app/cli.py               # 터미널 질문
-├── configs/baseline.yaml    # 실험 설정
+├── configs/
+│   ├── baseline.yaml        # 실험 설정
+│   └── evaluation.yaml      # 평가 설정 (baseline.yaml 상속, 대상 문서만 다름)
 ├── src/bid_mate/
 │   ├── config.py
 │   ├── pipeline.py
@@ -219,11 +226,14 @@ bid-mate/
 │   ├── embedding/
 │   ├── retrieval/
 │   ├── generation/
-│   └── evaluation/          # (예정) 별도 PR
+│   └── evaluation/          # 평가 실행·기본 채점
 ├── tests/
 ├── notebooks/
-├── data/                    # 커밋 금지 (원본, 인덱스)
-├── outputs/                 # 실행 기록, 커밋 금지
+│   ├── 01_data/             # 데이터 탐색, 문서 변환
+│   ├── 02_baseline/         # RAG 베이스라인
+│   └── 03_experiments/      # 평가·실험
+├── data/                    # 커밋 금지 (원본, 평가셋, 인덱스)
+├── outputs/                 # 실행 기록·평가 결과(*.jsonl)는 Git 제외
 └── docs/
 ```
 
@@ -248,7 +258,14 @@ uv run python app/cli.py
 | ZIP 또는 파일을 찾지 못함 | ZIP 위치, `selected_files`의 파일명 |
 | API 오류 | `.env`의 키, 모델 이름 |
 
-테스트: `uv run pytest`. 평가 실행 방법은 **(예정)** 입니다.
+테스트: `uv run pytest`.
+
+평가 실행과 기본 채점은 [평가 실행 안내](evaluation_guide.md)를 봅니다.
+
+```sh
+uv run python -m bid_mate.evaluation.run
+uv run python -m bid_mate.evaluation.score outputs/evaluation_날짜_시간.jsonl
+```
 
 ## 9. 협업 규칙 제안
 
@@ -272,9 +289,9 @@ uv run python app/cli.py
 - [ ] 각 파트 입력·출력 타입 팀 합의
 - [ ] 공통 ID와 메타데이터 스키마 합의
 - [ ] YAML 기본값 합의
-- [ ] README에 실행 명령 반영
+- [x] README에 실행 명령 반영
 - [ ] 토큰 비용 기록 (임베딩 토큰은 아직 기록하지 않음)
-- [ ] 평가 코드 연결
+- [x] 평가 코드 연결 (기본 채점만. RAGAS·MRR·다중 턴은 미연결)
 - [ ] 팀원 한 명이 README만 보고 실행 검증
 
 ---

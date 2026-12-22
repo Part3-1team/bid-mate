@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 
 from bid_mate.evaluation.dataset import load_dataset
+from bid_mate.evaluation.run import load_evaluation_config
 
 
 def score_result(item: dict, result: dict) -> dict:
@@ -52,11 +53,12 @@ def score_result(item: dict, result: dict) -> dict:
 
 
 def main() -> None:
-    dataset_path = Path("data/raw/evaluation/eval_43_questions.jsonl")
     parser = argparse.ArgumentParser(description="평가 결과를 채점합니다.")
     parser.add_argument("result_path", type=Path, help="채점할 JSONL 결과 파일")
     args = parser.parse_args()
     result_path = args.result_path
+    # 평가 실행과 같은 평가셋을 쓰도록 configs/evaluation.yaml에서 경로를 읽습니다.
+    dataset_path = load_evaluation_config()["evaluation"]["dataset_path"]
 
     dataset = load_dataset(dataset_path)
     results = load_dataset(result_path)

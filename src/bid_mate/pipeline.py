@@ -29,11 +29,25 @@ def prepare_index(config: dict[str, Any]) -> FAISS:
 
 
 def answer_question(
-    question: str, store: FAISS, config: dict[str, Any]
+    question: str,
+    store: FAISS,
+    config: dict[str, Any],
+    *,
+    history: tuple[str, str] | None = None,
 ) -> dict[str, Any]:
     """검색하고 답변한 뒤 실행 기록을 남깁니다."""
-    hits = retrieve_documents(question, store, config)["hits"]
-    result = generate_answer(question, hits, config)
+    search_query = question
+    generation_question = question
+    if history is not None:
+        previous_question, previous_answer = history
+        search_query = f"{previous_question} {question}"
+        generation_question = (
+            f"이전 질문: {previous_question}\n"
+            f"이전 답변: {previous_answer}\n"
+            f"후속 질문: {question}"
+        )
+    hits = retrieve_documents(search_query, store, config)["hits"]
+    result = generate_answer(generation_question, hits, config)
     _log_run(question, hits, result, config)
     return result
 
@@ -48,6 +62,8 @@ def _log_run(
     record = {
         "time": datetime.now().isoformat(timespec="seconds"),
         "question": question,
+        "config_file": config.get("config_file"),
+        "selected_files": config["data"].get("selected_files") or [],
         "settings": {
             name: config[name]
             for name in ("chunking", "embedding", "retrieval", "generation")

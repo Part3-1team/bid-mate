@@ -12,9 +12,14 @@ REQUIRED_SECTIONS = ("data", "chunking", "embedding", "retrieval", "generation")
 
 
 def load_config(path: Path = DEFAULT_CONFIG) -> dict[str, Any]:
-    """설정을 읽어 반환합니다. .env의 환경변수도 함께 불러옵니다."""
+    """설정을 읽어 반환합니다. .env의 환경변수도 함께 불러옵니다.
+
+    상대 경로는 저장소 루트 기준으로 읽습니다. 설정에 `base`가 있으면
+    그 파일을 먼저 읽고, 이 파일에 적은 값만 덮어씁니다.
+    """
     load_dotenv(ROOT / ".env")
-    config = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    path = _resolve(path)
+    config = _read_with_base(path)
 
     missing = [name for name in REQUIRED_SECTIONS if name not in config]
     if missing:
@@ -24,6 +29,49 @@ def load_config(path: Path = DEFAULT_CONFIG) -> dict[str, Any]:
     if not 0 <= chunking["chunk_overlap"] < chunking["chunk_size"]:
         raise ValueError("chunk_overlap은 0 이상, chunk_size 미만이어야 합니다.")
 
+    top_k = config["retrieval"].get("top_k")
+    if not isinstance(top_k, int) or isinstance(top_k, bool) or top_k < 1:
+        raise ValueError("retrieval.top_k는 1 이상의 정수여야 합니다.")
+
     # 상대 경로는 저장소 루트 기준으로 바꿉니다.
-    config["data"]["zip_path"] = ROOT / config["data"]["zip_path"]
+    config["data"]["zip_path"] = _resolve(config["data"]["zip_path"])
+    # 실행 기록에 남기려고 실제로 읽은 설정 파일을 적어 둡니다.
+    config["config_file"] = _display(path)
     return config
+
+
+def _resolve(path: str | Path) -> Path:
+    path = Path(path)
+    return path if path.is_absolute() else ROOT / path
+
+
+def _display(path: Path) -> str:
+    try:
+        return path.relative_to(ROOT).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def _read_with_base(path: Path, seen: tuple[Path, ...] = ()) -> dict[str, Any]:
+    """`base` 설정을 먼저 읽고 현재 파일의 값으로 덮어씁니다."""
+    if path in seen:
+        raise ValueError(f"설정 파일이 서로를 base로 참조합니다: {_display(path)}")
+    config = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+
+    base = config.pop("base", None)
+    if base is None:
+        return config
+    # base는 현재 설정 파일이 있는 폴더 기준입니다.
+    base_config = _read_with_base((path.parent / base).resolve(), (*seen, path))
+    return _merge(base_config, config)
+
+
+def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """섹션(dict)은 항목별로 합치고, 그 밖의 값(목록 포함)은 통째로 바꿉니다."""
+    merged = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _merge(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
