@@ -13,6 +13,15 @@
 | `docs/` | 프로젝트 기술 문서 |
 | `outputs/` | 실험 결과 및 모델 출력 |
 
+`notebooks/`는 작업 단계별 폴더로 나눕니다. 로컬 파일 경로를 쓰는 노트북은 실행 위치에서
+위로 올라가며 `pyproject.toml`이 있는 폴더를 프로젝트 루트로 사용하므로, 하위 폴더에서 실행해도 됩니다.
+
+| 폴더 | 역할 | 노트북 |
+| --- | --- | --- |
+| `notebooks/01_data/` | 데이터 탐색과 문서 변환 | `01_eda.ipynb`, `02_document_conversion.ipynb` |
+| `notebooks/02_baseline/` | RAG 베이스라인 구현 | `01_rag_baseline.ipynb`, `02_rag_pipeline.ipynb` |
+| `notebooks/03_experiments/` | 평가와 실험 | `01_evaluation_baseline.ipynb` |
+
 `src/bid_mate/`는 파이프라인 단계별 하위 패키지로 나눕니다.
 
 | 하위 패키지 | 역할 |
@@ -105,7 +114,7 @@ uv run python app/cli.py
 `langchain-huggingface`로 로컬 임베딩 모델을 실행하려면 별도 실행 패키지가
 필요할 수 있습니다. `sentence-transformers`는 현재 의존성에 포함하지 않았습니다.
 
-### 평가 노트북 (`notebooks/eval_baseline_v1.ipynb`)
+### 평가 노트북 (`notebooks/03_experiments/01_evaluation_baseline.ipynb`)
 
 baseline RAG를 평가셋으로 채점하는 노트북입니다. Retrieval 지표(Recall@K, MRR)와
 글자 비교 지표(Key-field EM, Abstention)는 직접 계산하고, LLM 채점 지표는 `ragas`로 계산합니다.
