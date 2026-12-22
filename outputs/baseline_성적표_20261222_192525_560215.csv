@@ -1,0 +1,11 @@
+﻿영역,지표,점수
+검색,Recall@5,0.97
+검색,MRR,0.95
+답변,Factual Correctness,0.48
+답변,Key-field EM,
+답변,Faithfulness,0.76
+답변,Abstention 정확도,0.93
+답변,Multi-turn 정확도,0.13
+서비스,평균 응답 시간(초),4.75
+서비스,질문당 입력 토큰,1549.14
+서비스,질문당 출력 토큰,521.33

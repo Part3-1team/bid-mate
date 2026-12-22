@@ -19,3 +19,4 @@ retrieval:
 generation:
   provider: openai
   model: gpt-6-luna
+  max_tokens: 4096
