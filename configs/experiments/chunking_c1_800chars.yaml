@@ -1,5 +1,5 @@
 # 청킹 실험 C1-800: 크기 비교 (800자, 겹침 160, 겹침 비율 20% 유지)
-# - 노트북: notebooks/chunking_experiment.ipynb
+# - 노트북: notebooks/03_experiments/02_chunking_experiment.ipynb
 # - data·embedding·retrieval·generation은 configs/baseline.yaml과 같은 형식입니다.
 #   (bid_mate.config.load_config로 읽으며, generation은 이 실험에서 쓰지 않습니다.)
 experiment: C1-800

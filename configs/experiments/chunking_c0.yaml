@@ -1,5 +1,5 @@
 # 청킹 실험 C0: V1 베이스라인과 같은 청킹 (500자, 겹침 100)
-# - 노트북: notebooks/chunking_experiment.ipynb
+# - 노트북: notebooks/03_experiments/02_chunking_experiment.ipynb
 # - data·embedding·retrieval·generation은 configs/baseline.yaml과 같은 형식입니다.
 #   (bid_mate.config.load_config로 읽으며, generation은 이 실험에서 쓰지 않습니다.)
 experiment: C0
