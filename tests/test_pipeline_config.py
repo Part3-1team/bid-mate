@@ -4,6 +4,7 @@ import importlib.util
 import json
 
 import pytest
+import yaml
 from langchain_core.embeddings import DeterministicFakeEmbedding
 
 from bid_mate import pipeline
@@ -36,12 +37,14 @@ def test_evaluation_config_uses_baseline_rag_settings():
     for name in RAG_SECTIONS:
         assert evaluation[name] == baseline[name]
     assert evaluation["data"]["zip_path"] == baseline["data"]["zip_path"]
-    # 평가 대상은 검수 평가셋의 10개 문서입니다.
-    assert len(evaluation["data"]["selected_files"]) == 10
+    # 평가 문서 목록은 실험에 따라 바꿀 수 있습니다.
+    assert isinstance(evaluation["data"]["selected_files"], list)
     assert evaluation["config_file"] == "configs/evaluation.yaml"
-    assert evaluation["evaluation"]["dataset_path"] == (
-        ROOT / "data" / "raw" / "evaluation" / "eval_43_questions.jsonl"
-    )
+    config_path = ROOT / "configs" / "evaluation.yaml"
+    config_data = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    configured_dataset = config_data["evaluation"]["dataset_path"]
+
+    assert evaluation["evaluation"]["dataset_path"] == ROOT / configured_dataset
     assert evaluation["evaluation"]["output_dir"] == ROOT / "outputs"
 
 

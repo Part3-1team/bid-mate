@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from bid_mate.config import ROOT, load_config
-from bid_mate.evaluation.dataset import load_dataset
+from bid_mate.evaluation.dataset import load_dataset, prepare_evaluation_rows
 from bid_mate.pipeline import answer_question, prepare_index
 
 EVALUATION_CONFIG = ROOT / "configs" / "evaluation.yaml"
@@ -44,7 +44,8 @@ def main(argv: list[str] | None = None) -> None:
     if not dataset_path.is_file():
         raise FileNotFoundError(f"평가셋을 찾을 수 없습니다: {dataset_path}")
 
-    rows = load_dataset(dataset_path)
+    rows = prepare_evaluation_rows(load_dataset(dataset_path))
+    """평가셋 원본 함수 사용 가능하도록 내용 변경"""
     print("설정 파일:", config["config_file"])
     print("평가셋:", dataset_path)
     store = prepare_index(config)
