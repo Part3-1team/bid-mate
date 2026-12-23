@@ -1,0 +1,45 @@
+# 청킹 실험 C1-500T: 단위 비교 (500토큰, 겹침 100토큰)
+# - 노트북: notebooks/03_experiments/02_chunking_experiment.ipynb
+# - data·embedding·retrieval·generation은 configs/baseline.yaml과 같은 형식입니다.
+#   (bid_mate.config.load_config로 읽으며, generation은 이 실험에서 쓰지 않습니다.)
+experiment: C1-500T
+description: 단위 비교 (500토큰, 겹침 100토큰)
+
+data:
+  zip_path: data/raw/files.zip
+  # V1 문서 10개 (평가셋_재민_검수본.csv의 source_files 기준, ZIP 안의 이름 그대로).
+  # 비워 두면 노트북이 실행을 멈춥니다 (문서 100개 전체 임베딩 방지).
+  selected_files:
+    - "고려대학교_차세대 포털·학사 정보시스템 구축사업.pdf"
+    - "광주과학기술원_학사시스템 기능개선 사업.hwp"
+    - "국가철도공단_철도인프라 디지털트윈 정보화전략계획(ISP) 수립 용역(변.hwp"
+    - "국립중앙의료원_(긴급)「2024년도 차세대 응급의료 상황관리시스템 구축.hwp"
+    - "국민연금공단_2024년 이러닝시스템 운영 용역.hwp"
+    - "서울특별시_2024년 지도정보 플랫폼 및 전문활용 연계 시스템 고도화 용.pdf"
+    - "수협중앙회_수협중앙회 수산물사이버직매장 시스템 재구축 ISMP 수립 입.hwp"
+    - "재단법인충북연구원_GIS통계 기반 재난안전데이터 분석ㆍ관리 시스템 구.hwp"
+    - "한국연구재단_2024년 기초학문자료센터 시스템 운영 및 연구성과물 DB구.hwp"
+    - "한국전기안전공사_전기안전 관제시스템 보안 모듈 개발 용역.hwp"
+
+chunking:
+  chunk_size: 500
+  chunk_overlap: 100
+  size_unit: tokens          # chars(글자 수, 베이스라인과 같음) | tokens(cl100k_base 토큰 수)
+
+embedding:
+  provider: openai
+  model: text-embedding-3-small
+
+retrieval:
+  top_k: 5                   # 베이스라인과 같은 값
+
+generation:
+  provider: openai
+  model: gpt-6-luna
+
+evaluation:
+  # 팀 드라이브의 평가셋_재민_검수본.csv를 이 위치에 둡니다. 저장소 루트 기준, Git에는 올리지 않습니다.
+  # answer_drafts.jsonl 경로를 적어도 읽습니다.
+  eval_path: data/processed/evaluation/평가셋_재민_검수본.csv
+  multi_turn: first_turn     # first_turn: 1번째 발화만 | concat_previous: 앞 질문을 붙여 모든 발화 채점
+  only_matched_quotes: true  # 원문과 정확히 일치하는 근거만 근거 지표에 사용
