@@ -115,7 +115,8 @@ uv run python app/cli.py
 
 ### 실행 기록
 
-질문할 때마다 `outputs/runs.jsonl`에 한 줄씩 추가됩니다.
+기본값 `logging.save_results: false`에서는 질문 기록을 저장하지 않습니다.
+`configs/baseline.yaml`에서 `true`로 바꾸면 실행마다 `outputs/runs/날짜/run_01.jsonl` 형태의 파일을 만들고 질문마다 한 줄씩 추가합니다. 같은 날 다시 실행하면 순번이 늘어납니다.
 
 | 항목 | 내용 |
 | --- | --- |
@@ -125,7 +126,7 @@ uv run python app/cli.py
 | `hits` | 검색된 청크 ID와 점수 (본문은 기록하지 않음) |
 | `generation_seconds`, `usage` | 답변 생성 시간, 토큰 사용량 |
 
-인덱스(`data/index/`)와 실행 기록(`outputs/runs.jsonl`)은 Git에서 제외되어 커밋되지 않습니다.
+인덱스(`data/index/`)는 실행 기록 설정과 관계없이 저장·재사용합니다. 실행 기록은 Git 제외 대상이지만, 이미 추적 중인 파일에는 `.gitignore`가 적용되지 않습니다.
 
 ## D. 평가 실행
 

@@ -1,4 +1,5 @@
 # 베이스라인 설정 (시나리오 B)
+# 해당 내용은 공통함수 내용만 있습니다. 평가 문서는 evaluation.yaml에서 실행합니다.
 data:
   zip_path: data/raw/files.zip
   # 비우면([]) ZIP 안의 HWP·PDF 전체를 읽습니다.
@@ -19,3 +20,7 @@ retrieval:
 generation:
   provider: openai
   model: gpt-6-luna
+
+logging:
+  # true로 바꾸면 실행 결과를 저장합니다. 기본값은 false입니다.
+  save_results: false
