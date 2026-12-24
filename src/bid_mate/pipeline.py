@@ -1,21 +1,20 @@
 """인덱스 준비와 질문 응답 흐름을 연결합니다."""
 
-import json
 import time
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from langchain_community.vectorstores import FAISS
 
 from bid_mate.chunking.split import split_documents
-from bid_mate.config import ROOT
+from bid_mate.config import should_save_results
 from bid_mate.embedding.openai import create_embeddings
 from bid_mate.generation.openai import generate_answer
 from bid_mate.preprocessing.parse import parse_documents
 from bid_mate.retrieval.index import build_index, get_index_dir, load_index
 from bid_mate.retrieval.search import retrieve_documents
-
-RUN_LOG = ROOT / "outputs" / "runs.jsonl"
+from bid_mate.run_records import append_record, create_run_file
 
 
 def prepare_index(config: dict[str, Any]) -> FAISS:
@@ -36,11 +35,14 @@ def answer_question(
     *,
     history: tuple[str, str] | None = None,
     include_details: bool = False,
+    run_path: Path | None = None,
+    record: bool = True,
 ) -> dict[str, Any]:
     """검색하고 답변한 뒤 실행 기록을 남깁니다.
 
     평가 시에는 검색 순서와 실제 참고 청크, 전체 응답 시간을 함께 반환합니다.
     """
+    save_results = should_save_results(config)
     started = time.perf_counter()
     search_query = question
     generation_question = question
@@ -58,7 +60,9 @@ def answer_question(
         result["contexts"] = [hit["text"] for hit in hits]
         result["ranked_sources"] = [hit["document_id"] for hit in hits]
         result["latency"] = time.perf_counter() - started
-    _log_run(question, hits, result, config)
+    if save_results and record:
+        _log_run(question, hits, result, config, run_path or create_run_file())
+
     return result
 
 
@@ -67,6 +71,7 @@ def _log_run(
     hits: list[dict[str, Any]],
     result: dict[str, Any],
     config: dict[str, Any],
+    run_path: Path,
 ) -> None:
     """본문과 답변을 빼고 설정, 검색 결과, 시간, 토큰 수를 기록합니다."""
     record = {
@@ -85,6 +90,4 @@ def _log_run(
         "generation_seconds": result["seconds"],
         "usage": result["usage"],
     }
-    RUN_LOG.parent.mkdir(parents=True, exist_ok=True)
-    with RUN_LOG.open("a", encoding="utf-8") as file:
-        file.write(json.dumps(record, ensure_ascii=False) + "\n")
+    append_record(run_path, record)
