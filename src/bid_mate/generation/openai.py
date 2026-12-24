@@ -43,7 +43,13 @@ def generate_answer(
 
         options = {
             key: generation[key]
-            for key in ("reasoning_effort", "temperature", "top_p", "seed")
+            for key in (
+                "reasoning_effort",
+                "temperature",
+                "top_p",
+                "seed",
+                "max_tokens",
+            )
             if key in generation
         }
         llm = ChatOpenAI(model=generation["model"], **options)
