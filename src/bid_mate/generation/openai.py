@@ -40,7 +40,13 @@ def generate_answer(
     if llm is None:
         if generation["provider"] != "openai":
             raise ValueError(f"지원하지 않는 provider: {generation['provider']}")
-        llm = ChatOpenAI(model=generation["model"])
+
+        options = {
+            key: generation[key]
+            for key in ("reasoning_effort", "temperature", "top_p", "seed")
+            if key in generation
+        }
+        llm = ChatOpenAI(model=generation["model"], **options)
 
     started = time.perf_counter()
     response = (PROMPT | llm).invoke(
