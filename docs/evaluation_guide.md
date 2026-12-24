@@ -98,17 +98,18 @@ uv run python -m bid_mate.evaluation.run
 
 - 시작할 때 사용한 설정 파일과 평가셋 경로를 출력합니다.
 - 인덱스는 베이스라인과 같은 규칙으로 만들거나 다시 씁니다. 대상 문서가 달라 처음 한 번은 평가용 인덱스를 새로 만듭니다.
-- 문항마다 CLI와 같은 검색·생성 흐름(`bid_mate.pipeline.answer_question`)으로 답변을 만들고, 질문 기록을 `outputs/runs.jsonl`에 남깁니다.
+- 문항마다 CLI와 같은 검색·생성 흐름(`bid_mate.pipeline.answer_question`)으로 답변을 만듭니다.
 - 기존 평가 결과에서 완료된 문항을 재사용하려면 `--resume 결과파일경로`를 지정합니다. 동일한 평가셋과 설정에서 사용합니다.
-- 결과는 `outputs/evaluation_날짜_시간.jsonl`에 저장되고, 마지막 줄에 경로가 출력됩니다. 결과 폴더는 `evaluation.output_dir`에서 바꿀 수 있습니다.
+- `configs/baseline.yaml`의 `logging.save_results`가 `true`일 때 결과를 `outputs/runs/날짜/run_01.jsonl` 형태의 한 파일에 문항별로 저장합니다. 같은 날 다시 실행하면 순번이 늘어납니다. 기본값 `false`에서는 화면에만 표시합니다. 결과 기본 폴더는 `evaluation.output_dir`에서 바꿀 수 있습니다.
+- 저장되는 결과에는 질문·모범 답안·생성 답변·검색 청크와 출처, 설정, 소요 시간, 토큰 사용량, 평가셋 파일명과 해시가 포함됩니다. 오류가 발생한 문항은 실패 상태와 오류 유형을 기록한 뒤 실행을 중단합니다. 이전 결과를 `--resume`으로 재사용하면 해당 행의 기록 형식은 원본 그대로 유지됩니다.
 - 실행 시 문서 텍스트가 OpenAI API로 전송되며 비용이 발생합니다.
 
 ## 결과 보관과 공유
 
-`outputs/*.jsonl`(평가 결과, 실행 기록)은 `.gitignore`로 Git에서 제외됩니다. 실수로 커밋되지 않는 대신 **내 컴퓨터에만 남습니다.**
+`outputs/runs/`(평가 결과, 실행 기록)은 `.gitignore`로 Git에서 제외됩니다. 이전에 이미 추적된 파일은 별도 확인이 필요합니다.
 
-- 공유할 결과는 팀 Drive나 노션 실험 기록에 옮기고, 설정(청킹·모델·`top_k`), 커밋 번호, 평가셋 버전을 함께 적습니다. 결과 파일에는 설정이 들어 있지 않습니다.
-- 결과 파일에는 질문과 모범 답안이 들어 있어 평가셋을 올리는 것과 같습니다. **결과 파일을 Git에 강제로 추가하기 전에 팀의 공유 범위를 확인합니다.**
+- 공유할 결과는 팀의 합의된 보관 장소를 사용하고, 커밋 번호와 평가셋 버전을 함께 기록합니다. 결과에는 질문과 검색된 원문이 포함될 수 있으므로 공유 범위를 확인합니다.
+- 결과 파일에는 질문과 모범 답안이 들어 있어 평가셋을 올리는 것과 같습니다. **최종 테스트셋(Final Test Set) 결과는 올리지 않습니다.**
 - `git clean -x`는 제외된 파일까지 지우므로 쓰지 않습니다. 저장소 폴더를 지우거나 새로 받으면 결과도 사라집니다.
 
 ## 기본 채점
@@ -116,7 +117,7 @@ uv run python -m bid_mate.evaluation.run
 평가 실행 후 출력된 결과 파일 경로를 넣습니다. 채점은 API를 부르지 않습니다.
 
 ```sh
-uv run python -m bid_mate.evaluation.score outputs/evaluation_날짜_시간.jsonl
+uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
 ```
 
 평가셋은 평가 실행과 같은 `evaluation.dataset_path`에서 읽습니다.

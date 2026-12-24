@@ -19,6 +19,24 @@ V1은 RFP 문서를 활용한 **End-to-End RAG 베이스라인**을 의미합니
 
 **원칙:** 개별 실험 방식은 자율적으로, 파트 간 인터페이스는 공통으로 관리합니다.
 
+### 문서 지도
+
+이 문서는 전체 구조를 살펴보는 **지도**입니다. 실행을 시작할 때는 베이스라인 가이드를 출발점으로 삼고 필요한 작업 안내로 이동합니다.
+
+```text
+베이스라인 가이드 — 실행의 출발점
+├── 평가 → 평가 실행 안내
+├── 노트북 실험 → 노트북 실행 환경 안내
+└── 코드 공통화 → 노트북 → Python 변환 가이드
+```
+
+| 문서 | 답하는 질문 |
+| --- | --- |
+| [베이스라인 가이드](baseline_guide.md) | 어떻게 준비하고 실행하나요? |
+| [평가 실행 안내](evaluation_guide.md) | 평가셋을 어떻게 준비하고 결과를 확인하나요? |
+| [노트북 실행 환경 안내](notebook_environment_guide.md) | 노트북에서 어떻게 실험하나요? |
+| [노트북 → Python 변환 가이드](notebook_to_python_guide.md) | 실험 코드를 어떻게 공통 함수로 옮기나요? |
+
 ## 2. V1 전체 아키텍처
 
 ```mermaid
@@ -94,7 +112,7 @@ generation:
 
 ## 5. 파트별 책임과 공통 함수
 
-**추후 기능을 구현할 때는 아래 함수 이름을 공통으로 사용합니다.** 이름이나 입출력을 바꿔야 하면 팀에 먼저 공유합니다. 함수 위치는 `src/bid_mate/` 기준입니다. 예정 함수의 인자와 반환 형식은 초안이며, 자리만 있는 함수는 각 파트의 `planned.py`에 두고 호출하면 `NotImplementedError`가 납니다.
+아래는 현재 구현과 논의 중인 기능을 함께 보여줍니다. 이름이나 입출력을 바꿔야 하면 팀에 먼저 공유합니다. 함수 위치는 `src/bid_mate/` 기준이며, 예정 항목은 구현이 보장되지 않은 제안입니다.
 
 ### 5.1 데이터 파트
 
@@ -123,7 +141,7 @@ generation:
 | `filter_documents(hits, filters)` | 예정 | 검색 결과 → 거른 결과 |
 | `rerank_documents(query, hits)` | 예정 | 검색 결과 → 재정렬 결과 |
 
-`retrieve_documents`의 `filters`, `history` 인자는 자리만 있고 아직 지원하지 않습니다.
+현재 `retrieve_documents`는 `filters`, `history` 인자를 지원하지 않습니다. 후속 질문의 이전 대화 처리는 `answer_question`에서 수행합니다.
 
 ### 5.3 생성 파트
 
@@ -144,7 +162,7 @@ generation:
 | `load_dataset(path)` | 구현 | JSONL 평가셋 → 문항 목록 |
 | `load_evaluation_config(path)` | 구현 | `configs/evaluation.yaml` 읽기 (`baseline.yaml` 상속) |
 | `score_result(item, result)` | 구현 | 문항·결과 → `source_recall`, `key_field_match` |
-| `score_retrieval(gold_ids, ranked_ids)` | 병합 전 | 문서 ID → `hit`, `mrr`, `recall` |
+| `score_retrieval(gold_ids, ranked_ids)` | 예정 | 문서 ID → `hit`, `mrr`, `recall` |
 | `evaluate_answers(rows, answers)` | 예정 | 평가 셋·답변 → 점수 |
 
 평가 실행(`bid_mate.evaluation.run`)은 `pipeline.answer_question`으로 답변을 만듭니다. 위치는 `src/bid_mate/evaluation/`입니다.
@@ -239,33 +257,7 @@ bid-mate/
 
 ## 8. 실행 방법
 
-사전 준비: `.env`에 `OPENAI_API_KEY`를 설정하고 원본 ZIP을 `data/raw/files.zip`에 둡니다.
-
-```sh
-uv sync --locked
-uv run python app/cli.py
-```
-
-| 단계 | 예상 결과 |
-|---|---|
-| 첫 실행 | 인덱스를 만듦 (API 비용 발생) |
-| 다음 실행 | `data/index/`의 인덱스를 다시 사용 |
-| 질문 입력 | 답변과 검색한 문서 위치 출력 |
-| `exit` | 종료 |
-
-| 오류 | 확인 지점 |
-|---|---|
-| ZIP 또는 파일을 찾지 못함 | ZIP 위치, `selected_files`의 파일명 |
-| API 오류 | `.env`의 키, 모델 이름 |
-
-테스트: `uv run pytest`.
-
-평가 실행과 기본 채점은 [평가 실행 안내](evaluation_guide.md)를 봅니다.
-
-```sh
-uv run python -m bid_mate.evaluation.run
-uv run python -m bid_mate.evaluation.score outputs/evaluation_날짜_시간.jsonl
-```
+환경 준비부터 터미널에서 질문하고 예상 출력을 확인하는 순서는 [베이스라인 가이드](baseline_guide.md)를 봅니다. 평가 실행·결과 확인은 [평가 실행 안내](evaluation_guide.md), 노트북 실험은 [노트북 실행 환경 안내](notebook_environment_guide.md)를 봅니다.
 
 ## 9. 협업 규칙 제안
 
@@ -291,7 +283,8 @@ uv run python -m bid_mate.evaluation.score outputs/evaluation_날짜_시간.json
 - [ ] YAML 기본값 합의
 - [x] README에 실행 명령 반영
 - [ ] 토큰 비용 기록 (임베딩 토큰은 아직 기록하지 않음)
-- [x] 평가 코드 연결 (기본 채점만. RAGAS·MRR·다중 턴은 미연결)
+- [x] 평가 코드 연결 (기본 채점; RAGAS·MRR의 공통 모듈 연결은 미확인)
+- [ ] 후속 질문 평가의 데이터 형식과 실제 동작 검증
 - [ ] 팀원 한 명이 README만 보고 실행 검증
 
 ---

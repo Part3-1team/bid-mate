@@ -131,6 +131,27 @@ def test_cli_uses_baseline_config_and_pipeline(monkeypatch, capsys):
     assert "답변" in capsys.readouterr().out
 
 
+def test_cli_reuses_one_run_file_for_multiple_questions(tmp_path, monkeypatch):
+    cli = _load_cli()
+    path = tmp_path / "run_01.jsonl"
+    paths = []
+    monkeypatch.setattr(cli, "load_config", lambda: {"logging": {"save_results": True}})
+    monkeypatch.setattr(cli, "prepare_index", lambda config: "store")
+    monkeypatch.setattr(cli, "create_run_file", lambda: path)
+
+    def fake_answer(question, store, config, *, run_path):
+        paths.append(run_path)
+        return {"answer": "답변", "sources": []}
+
+    monkeypatch.setattr(cli, "answer_question", fake_answer)
+    inputs = iter(["첫 질문", "둘째 질문", "exit"])
+    monkeypatch.setattr("builtins.input", lambda _: next(inputs))
+
+    cli.main()
+
+    assert paths == [path, path]
+
+
 # ---------- 인덱스 생성·재사용 ----------
 
 
@@ -190,7 +211,7 @@ def test_prepare_index_builds_once_then_reuses(tmp_path, monkeypatch):
 
 def test_run_log_records_config_and_targets(tmp_path, monkeypatch):
     log_path = tmp_path / "runs.jsonl"
-    monkeypatch.setattr(pipeline, "RUN_LOG", log_path)
+    monkeypatch.setattr(pipeline, "create_run_file", lambda: log_path)
     hit = {"chunk_id": "a.hwp__0001", "score": -0.5}
     monkeypatch.setattr(pipeline, "retrieve_documents", lambda q, s, c: {"hits": [hit]})
     monkeypatch.setattr(
@@ -198,7 +219,11 @@ def test_run_log_records_config_and_targets(tmp_path, monkeypatch):
         "generate_answer",
         lambda q, h, c: {"answer": "답", "sources": [], "usage": {}, "seconds": 0.1},
     )
-    config = {**_index_config(tmp_path / "files.zip"), "config_file": "configs/x.yaml"}
+    config = {
+        **_index_config(tmp_path / "files.zip"),
+        "config_file": "configs/x.yaml",
+        "logging": {"save_results": True},
+    }
 
     pipeline.answer_question("질문", None, config)
 
@@ -228,6 +253,7 @@ def test_evaluation_run_uses_config_dataset_and_pipeline(tmp_path, monkeypatch):
     eval_yaml = _write(
         tmp_path / "evaluation.yaml",
         f"base: {ROOT / 'configs' / 'evaluation.yaml'}\n"
+        "logging: {save_results: true}\n"
         f"evaluation: {{dataset_path: {dataset}, output_dir: {tmp_path / 'out'}}}\n",
     )
     real_load = evaluation_run.load_evaluation_config
@@ -237,10 +263,21 @@ def test_evaluation_run_uses_config_dataset_and_pipeline(tmp_path, monkeypatch):
     seen = {}
     monkeypatch.setattr(evaluation_run, "prepare_index", lambda cfg: "store")
 
-    def fake_answer(question, store, cfg, *, history=None):
+    def fake_answer(
+        question, store, cfg, *, history=None, include_details=False, record=True
+    ):
         seen["config"] = cfg
         seen.setdefault("history", []).append(history)
-        return {"answer": "생성", "sources": ["a.hwp, 1쪽"]}
+        assert include_details is True
+        return {
+            "answer": "생성",
+            "sources": ["a.hwp, 1쪽"],
+            "contexts": ["검색 청크"],
+            "ranked_sources": ["a.hwp"],
+            "latency": 1.2,
+            "seconds": 0.5,
+            "usage": {"input_tokens": 10},
+        }
 
     monkeypatch.setattr(evaluation_run, "answer_question", fake_answer)
 
@@ -252,9 +289,156 @@ def test_evaluation_run_uses_config_dataset_and_pipeline(tmp_path, monkeypatch):
     assert (
         seen["config"]["data"]["selected_files"] == expected["data"]["selected_files"]
     )
-    [output] = list((tmp_path / "out").glob("evaluation_*.jsonl"))
+    [output] = list((tmp_path / "out" / "runs").glob("*/run_*.jsonl"))
     results = [
         json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()
     ]
     assert [r["status"] for r in results] == ["completed", "completed"]
+    assert results[0]["contexts"] == ["검색 청크"]
+    assert results[0]["usage"] == {"input_tokens": 10}
+    assert results[0]["settings"]["retrieval"] == expected["retrieval"]
+    assert results[0]["dataset"]["name"] == dataset.name
+    assert len(results[0]["dataset"]["sha256"]) == 64
     assert seen["history"] == [None, ("질문1", "생성")]
+
+
+def test_run_log_is_not_saved_by_default(tmp_path, monkeypatch):
+    log_path = tmp_path / "runs.jsonl"
+    monkeypatch.setattr(pipeline, "create_run_file", lambda: log_path)
+    monkeypatch.setattr(
+        pipeline,
+        "retrieve_documents",
+        lambda q, s, c: {"hits": []},
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "generate_answer",
+        lambda q, h, c: {
+            "answer": "답",
+            "sources": [],
+            "usage": {},
+            "seconds": 0.1,
+        },
+    )
+    config = _index_config(tmp_path / "files.zip")
+
+    pipeline.answer_question("질문", None, config)
+
+    assert not log_path.exists()
+
+
+def test_evaluation_result_is_not_saved_when_disabled(tmp_path, monkeypatch):
+    dataset = tmp_path / "eval.jsonl"
+    dataset.write_text(
+        json.dumps(
+            {
+                "question_id": "Q1",
+                "question": "질문",
+                "answer": "모범 답안",
+                "turn": "단일",
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    output_dir = tmp_path / "out"
+    config = {
+        "config_file": "configs/evaluation.yaml",
+        "logging": {"save_results": False},
+        "evaluation": {
+            "dataset_path": dataset,
+            "output_dir": output_dir,
+        },
+    }
+    monkeypatch.setattr(evaluation_run, "load_evaluation_config", lambda: config)
+    monkeypatch.setattr(evaluation_run, "prepare_index", lambda cfg: "store")
+    monkeypatch.setattr(
+        evaluation_run,
+        "answer_question",
+        lambda question, store, cfg, **kwargs: {"answer": "답", "sources": []},
+    )
+
+    evaluation_run.main([])
+
+    assert not output_dir.exists()
+
+
+def test_invalid_save_setting_fails_before_search(tmp_path, monkeypatch):
+    def unexpected_search(*args, **kwargs):
+        raise AssertionError("설정 검증 전에 검색이 실행됐습니다.")
+
+    monkeypatch.setattr(pipeline, "retrieve_documents", unexpected_search)
+
+    config = {
+        **_index_config(tmp_path / "files.zip"),
+        "logging": {"save_results": "true"},
+    }
+
+    with pytest.raises(ValueError, match="true 또는 false"):
+        pipeline.answer_question("질문", None, config)
+
+
+def test_disabled_logging_does_not_change_existing_file(tmp_path, monkeypatch):
+    log_path = tmp_path / "runs.jsonl"
+    log_path.write_text("existing\n", encoding="utf-8")
+    monkeypatch.setattr(pipeline, "create_run_file", lambda: log_path)
+    monkeypatch.setattr(pipeline, "retrieve_documents", lambda q, s, c: {"hits": []})
+    monkeypatch.setattr(
+        pipeline,
+        "generate_answer",
+        lambda q, h, c: {"answer": "답", "sources": [], "usage": {}, "seconds": 0.1},
+    )
+    config = {
+        **_index_config(tmp_path / "files.zip"),
+        "logging": {"save_results": False},
+    }
+
+    pipeline.answer_question("질문", None, config)
+
+    assert log_path.read_text(encoding="utf-8") == "existing\n"
+
+
+def test_evaluation_rejects_invalid_save_setting_before_index(monkeypatch):
+    monkeypatch.setattr(
+        evaluation_run,
+        "load_evaluation_config",
+        lambda: {"logging": {"save_results": "true"}},
+    )
+    monkeypatch.setattr(
+        evaluation_run,
+        "prepare_index",
+        lambda config: pytest.fail("설정 검증 전에 인덱스 준비가 실행됐습니다."),
+    )
+
+    with pytest.raises(ValueError, match="true 또는 false"):
+        evaluation_run.main([])
+
+
+def test_evaluation_records_failure_before_stopping(tmp_path, monkeypatch):
+    dataset = tmp_path / "eval.jsonl"
+    dataset.write_text(
+        json.dumps(
+            {"question_id": "Q1", "question": "질문", "answer": "답", "turn": "단일"}
+        ),
+        encoding="utf-8",
+    )
+    config = {
+        "config_file": "evaluation.yaml",
+        "logging": {"save_results": True},
+        "evaluation": {"dataset_path": dataset, "output_dir": tmp_path},
+    }
+    monkeypatch.setattr(evaluation_run, "load_evaluation_config", lambda: config)
+    monkeypatch.setattr(evaluation_run, "prepare_index", lambda cfg: "store")
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("민감할 수 있는 상세 오류")
+
+    monkeypatch.setattr(evaluation_run, "answer_question", fail)
+    with pytest.raises(RuntimeError):
+        evaluation_run.main([])
+
+    [output] = (tmp_path / "runs").glob("*/run_*.jsonl")
+    result = json.loads(output.read_text(encoding="utf-8"))
+    assert result["status"] == "failed"
+    assert result["error_type"] == "RuntimeError"
+    assert "민감할 수 있는 상세 오류" not in output.read_text(encoding="utf-8")
