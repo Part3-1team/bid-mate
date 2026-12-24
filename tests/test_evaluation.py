@@ -43,3 +43,90 @@ def test_score_result_preserves_skipped_status():
         "question_id": "Q004",
         "status": "skipped",
     }
+
+
+def test_score_result_reads_review_format_sources_and_alternatives():
+    item = {
+        "question_id": "LLM-Q000-1",
+        "source_files": '["first.pdf", "second.hwp"]',
+        "key_fields": "금액=1,000원;부가세=부가가치세 포함|VAT 포함",
+    }
+    result = {
+        "status": "completed",
+        "sources": [
+            "first.pdf, PDF 뷰어 1쪽",
+            "second.hwp, HWP 변환 PDF 기준 3쪽",
+        ],
+        "response": "금액은 1000원이며 VAT 포함입니다.",
+    }
+
+    score = score_result(item, result)
+
+    assert score["source_recall"] == 1.0
+    assert score["key_field_match"] is True
+
+
+def test_score_result_fails_when_no_alternative_matches():
+    item = {
+        "question_id": "LLM-Q000-1",
+        "source_files": '["first.pdf"]',
+        "key_fields": "부가세=부가가치세 포함|VAT 포함",
+    }
+    result = {
+        "status": "completed",
+        "sources": [],
+        "response": "부가세는 별도입니다.",
+    }
+
+    score = score_result(item, result)
+
+    assert score["source_recall"] == 0.0
+    assert score["key_field_match"] is False
+
+
+def test_score_main_reads_review_format_dataset(tmp_path, monkeypatch, capsys):
+    from bid_mate.evaluation import score as score_module
+
+    dataset_path = tmp_path / "review.jsonl"
+    dataset_path.write_text(
+        json.dumps(
+            {
+                "case_id": "LLM-Q000",
+                "turn_id": "1",
+                "question": "사업 기간은?",
+                "reviewed_answer": "12개월",
+                "source_files": '["first.pdf"]',
+                "key_fields": "기간=12개월",
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    result_path = tmp_path / "result.jsonl"
+    result_path.write_text(
+        json.dumps(
+            {
+                "question_id": "LLM-Q000-1",
+                "status": "completed",
+                "sources": ["first.pdf, PDF 뷰어 2쪽"],
+                "response": "사업 기간은 12개월입니다.",
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        score_module,
+        "load_evaluation_config",
+        lambda: {"evaluation": {"dataset_path": dataset_path}},
+    )
+    monkeypatch.setattr("sys.argv", ["score", str(result_path)])
+
+    score_module.main()
+
+    output = capsys.readouterr().out
+    assert "'question_id': 'LLM-Q000-1'" in output
+    assert "'source_recall': 1.0" in output
+    assert "'key_field_match': True" in output
