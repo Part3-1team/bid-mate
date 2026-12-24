@@ -20,6 +20,10 @@ retrieval:
 generation:
   provider: openai
   model: gpt-6-luna
+  reasoning_effort: none
+  temperature: 0
+  seed: 42
+  max_tokens: 4096
 
 logging:
   # true로 바꾸면 실행 결과를 저장합니다. 기본값은 false입니다.
