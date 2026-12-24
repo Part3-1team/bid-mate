@@ -12,29 +12,85 @@
 | --- | --- |
 | 원본 ZIP, 파싱 | 베이스라인과 같음 (`data/raw/files.zip`, 같은 파싱 코드) |
 | 청킹, 임베딩, 검색(`top_k`), 생성 모델 | 베이스라인과 같음 (`baseline.yaml` 값을 그대로 사용) |
-| **대상 문서(`data.selected_files`)** | 검수 평가셋의 대상 문서 10개를 읽습니다. |
+| **대상 문서(`data.selected_files`)** | `evaluation.yaml`에서 지정한 문서 목록. 평가셋의 정답 문서와 맞는지 확인합니다. |
 | 평가셋·결과 경로(`evaluation`) | 평가에만 있음 |
 
 청킹·모델 등을 바꿔 실험할 때는 `baseline.yaml`을 바꾸면 평가에도 그대로 반영됩니다.
 평가에서만 다르게 쓰려면 `evaluation.yaml`에 그 항목만 적고, 이유를 주석으로 남깁니다.
+설정 우선순위는 `baseline.yaml`을 먼저 읽은 뒤 `evaluation.yaml`의 같은 항목으로 덮어쓰는 방식입니다. 예를 들어 문서 목록은 평가 설정의 10개가 적용됩니다. 저장 여부를 평가 설정에서 따로 지정하지 않으면 베이스라인 설정을 따릅니다.
+
+## 검수본과 대상 문서 사전 점검
+
+`bid_mate.evaluation.audit` 점검 모듈이 있는 작업 브랜치에서는 공유받은 검수본을 다음 명령으로 점검할 수 있습니다. 이 모듈이 없다면 평가 데이터 점검 작업을 먼저 받아야 합니다. 질문·정답 본문은 출력하지 않으며 API 호출은 없습니다.
+
+```sh
+uv run python -m bid_mate.evaluation.audit data/raw/evaluation/eval_reviewed.jsonl
+```
+
+`missing_from_selection`, `missing_from_zip`, `duplicate_selected`, `duplicate_zip_names`, `invalid_source_rows`가 비어 있는지 확인합니다. `empty_reviewed_answer_count`는 검수 답변이 빈 행의 수로, 기존 답변이 틀렸다는 뜻은 아닙니다. `runtime_fields_missing_count`가 0이 아니면 평가 실행 코드에서 요구하는 `question_id`, `question`, `answer`, `turn`과 입력 형식이 다르므로 팀이 필드 의미와 정답 선정 기준을 확인해야 합니다.
+
+이전에 확인한 검수본은 43행이며 참조한 10개 문서가 설정 및 ZIP과 일치했습니다. 당시 검수 답변이 비어 있는 26행과 실행 필드가 다른 43행이 있어, 단순 파일명 변경만으로 평가 실행을 보장할 수 없었습니다. 최신 파일의 수치와 답안 선택 기준은 담당자 확인 후 다시 점검해야 합니다.
 
 ## 준비
 
-1. 팀에서 공유한 평가셋을 아래 경로에 둡니다. `data/`는 Git에 올라가지 않습니다.
+### 평가셋과 문서 목록 바꾸기
+
+`configs/evaluation.yaml`의 `evaluation.dataset_path`에서 사용할 실행용 평가셋 파일을 선택합니다. 경로는 저장소 루트를 기준으로 합니다. 예를 들어 5문항 평가셋을 쓰려면 다음처럼 지정합니다.
+
+```yaml
+evaluation:
+  dataset_path: data/raw/evaluation/eval_5_questions.jsonl
+  output_dir: outputs
+```
+
+다른 평가셋으로 바꾸려면 `dataset_path`를 해당 JSONL 파일의 실제 경로로 바꿉니다. 예를 들어 파일명이 `my_evaluation.jsonl`이라면 다음과 같습니다.
+
+```yaml
+evaluation:
+  dataset_path: data/raw/evaluation/my_evaluation.jsonl
+  output_dir: outputs
+```
+
+평가셋만 바꾸지 말고 **같은 파일의 `data.selected_files`도 그 질문들이 참조하는 문서 목록에 맞춰 확인**합니다. 현재 설정의 문서 10개는 43문항 검수본을 기준으로 지정됐으므로, 5문항을 실행하려면 5문항의 정답 문서가 포함되도록 변경해야 합니다. 문서 이름은 원본 ZIP 안의 파일명과 맞아야 합니다.
+
+실행 전에는 아래 항목을 확인합니다.
+
+1. 지정한 경로에 평가셋 파일이 실제로 있는지
+2. 평가 질문의 정답 문서가 `data.selected_files`와 원본 ZIP에 있는지
+3. 문항 ID·답안·대화 순서 등의 형식이 평가 실행 코드에 맞는지
+4. 모범 답안 선택 기준이 팀에서 확인됐는지
+
+파일 이름만 바꿔도 내부 필드는 변환되지 않습니다. 현재 설정이 특정 파일을 선택한다고 해서 평가 준비가 완료됐다는 뜻은 아닙니다. 검수본의 정답 선택 기준은 담당자 확인 후 적용합니다.
+
+1. 팀에서 공유한 **실행용 형식**의 평가셋을 준비합니다. `data/`는 Git에 올라가지 않습니다.
 
    ```sh
    mkdir -p data/raw/evaluation
    ```
 
-   ```text
-   data/raw/evaluation/eval_43_questions.jsonl
+   `configs/evaluation.yaml`의 `evaluation.dataset_path`를 열어 실제 파일명과 맞춥니다. `eval_5_questions.jsonl`을 지정했다면 `data/raw/evaluation/eval_5_questions.jsonl`이 있어야 합니다. 43문항 검수본은 실행 형식과 답안 기준이 확정된 뒤 사용합니다.
+
+2. 원본 ZIP이 `data/raw/files.zip`에 있고, `.env`에 `OPENAI_API_KEY`가 있는지 확인합니다. 아래 명령은 파일의 존재만 출력합니다. 키 값은 출력하지 않습니다.
+
+   ```sh
+   ls data/raw/files.zip
    ```
 
-   다른 평가셋을 쓰려면 `configs/evaluation.yaml`의 `evaluation.dataset_path`를 바꿉니다.
+   ```sh
+   ls data/raw/evaluation
+   ```
 
-2. 원본 ZIP이 `data/raw/files.zip`에 있고, `.env`에 `OPENAI_API_KEY`가 있는지 확인합니다.
+   예상 결과: 첫 명령은 ZIP 경로를, 두 번째는 평가셋 파일 이름을 표시합니다. 없는 파일은 팀의 공유 절차에 따라 준비합니다.
 
 ## 평가 실행
+
+평가 모듈이 정상적으로 import되는지 먼저 확인합니다. 이 명령은 API를 호출하지 않습니다.
+
+```sh
+uv run python -c "import bid_mate.evaluation.run; print('평가 모듈 준비 완료')"
+```
+
+예상 결과는 `평가 모듈 준비 완료`입니다. 들여쓰기·문법 오류 또는 평가셋 형식 문제가 있다면 해결한 뒤 전체 평가를 시작합니다. 실제 평가는 인덱스 생성과 API 호출로 비용이 발생할 수 있습니다.
 
 ```sh
 uv run python -m bid_mate.evaluation.run
@@ -77,6 +133,7 @@ uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
 | --- | --- |
 | `FileNotFoundError: 평가셋을 찾을 수 없습니다: ...` | `data/raw/evaluation/eval_43_questions.jsonl` 위치, 또는 `evaluation.dataset_path` 확인 |
 | `ValueError: 설정에 evaluation.dataset_path가 없습니다.` | `configs/evaluation.yaml`의 `evaluation` 섹션 확인 |
+| `KeyError: 'question_id'` | 검수 원본과 실행용 평가셋의 필드 형식을 비교하고 변환 기준을 담당자와 확인 |
 | ZIP·API 키·설정값 오류 | [베이스라인 사용 가이드 E. 오류 대응](baseline_guide.md#e-오류-대응) 참고 |
 
 ## 현재 제한 사항

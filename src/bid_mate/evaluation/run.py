@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from bid_mate.config import ROOT, load_config, should_save_results
-from bid_mate.evaluation.dataset import load_dataset
+from bid_mate.evaluation.dataset import load_dataset, prepare_evaluation_rows
 from bid_mate.pipeline import answer_question, prepare_index
 from bid_mate.run_records import append_record, create_run_file
 
@@ -45,7 +45,8 @@ def main(argv: list[str] | None = None) -> None:
     if not dataset_path.is_file():
         raise FileNotFoundError(f"평가셋을 찾을 수 없습니다: {dataset_path}")
 
-    rows = load_dataset(dataset_path)
+    rows = prepare_evaluation_rows(load_dataset(dataset_path))
+    """평가셋 원본 함수 사용 가능하도록 내용 변경"""
     dataset_sha256 = hashlib.sha256(dataset_path.read_bytes()).hexdigest()
     print("설정 파일:", config["config_file"])
     print("평가셋:", dataset_path)
