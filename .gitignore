@@ -244,3 +244,4 @@ chroma_db/
 outputs/*.jsonl
 # Large intermediate output (backup: team Drive 입찰메이트_팀문서함/outputs/01_data/)
 outputs/pdf_page_stats.csv
+outputs/*.csv
