@@ -56,18 +56,25 @@ def score_result(item: dict, result: dict) -> dict:
 
     if key_values:
         response = normalize(result["response"])
-        key_field_match = all(
+        # 핵심값마다 대체 표현 중 하나라도 답변에 있으면 맞힌 것으로 봅니다.
+        hits = [
             any(normalize(option) in response for option in options)
             for options in key_values
-        )
+        ]
+        # match: 모두 맞혀야 True (0/1 기준), recall: 맞힌 핵심값 비율 (0~1 부분 점수)
+        key_field_match = all(hits)
+        key_field_recall = sum(hits) / len(hits)
     else:
+        # 핵심값이 없는 문항은 채점 대상이 아니므로 0이 아니라 None입니다.
         key_field_match = None
+        key_field_recall = None
 
     return {
         "question_id": item["question_id"],
         "status": "completed",
         "source_recall": source_recall,
         "key_field_match": key_field_match,
+        "key_field_recall": key_field_recall,
     }
 
 

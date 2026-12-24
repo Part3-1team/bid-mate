@@ -33,6 +33,7 @@ def test_score_result_checks_sources_and_key_fields():
 
     assert score["source_recall"] == 0.5
     assert score["key_field_match"] is True
+    assert score["key_field_recall"] == 1.0
 
 
 def test_score_result_preserves_skipped_status():
@@ -82,6 +83,7 @@ def test_score_result_fails_when_no_alternative_matches():
 
     assert score["source_recall"] == 0.0
     assert score["key_field_match"] is False
+    assert score["key_field_recall"] == 0.0
 
 
 def test_score_main_reads_review_format_dataset(tmp_path, monkeypatch, capsys):
@@ -130,3 +132,40 @@ def test_score_main_reads_review_format_dataset(tmp_path, monkeypatch, capsys):
     assert "'question_id': 'LLM-Q000-1'" in output
     assert "'source_recall': 1.0" in output
     assert "'key_field_match': True" in output
+    assert "'key_field_recall': 1.0" in output
+
+
+def test_score_result_gives_partial_key_field_score():
+    item = {
+        "question_id": "LLM-Q000-1",
+        "source_files": '["first.pdf"]',
+        "key_fields": "금액=1,000원;기간=12개월|1년;부가세=VAT 포함",
+    }
+    result = {
+        "status": "completed",
+        "sources": ["first.pdf, PDF 뷰어 1쪽"],
+        "response": "금액은 1000원이고 기간은 1년입니다.",
+    }
+
+    score = score_result(item, result)
+
+    assert score["key_field_match"] is False
+    assert score["key_field_recall"] == 2 / 3
+
+
+def test_score_result_returns_none_without_key_fields():
+    item = {
+        "question_id": "LLM-Q000-1",
+        "source_files": '["first.pdf"]',
+        "key_fields": "",
+    }
+    result = {
+        "status": "completed",
+        "sources": ["first.pdf, PDF 뷰어 1쪽"],
+        "response": "답변입니다.",
+    }
+
+    score = score_result(item, result)
+
+    assert score["key_field_match"] is None
+    assert score["key_field_recall"] is None
