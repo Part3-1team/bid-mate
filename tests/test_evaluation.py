@@ -2,8 +2,10 @@
 
 import json
 
+import pytest
+
 from bid_mate.evaluation.dataset import load_dataset
-from bid_mate.evaluation.score import score_result
+from bid_mate.evaluation.score import score_result, summarize_abstention
 
 
 def test_load_dataset_reads_jsonl(tmp_path):
@@ -251,3 +253,65 @@ def test_score_result_skips_evidence_for_unanswerable_or_missing_contexts():
     assert score["evidence_recall"] is None
     assert score["evidence_hit"] is None
     assert score["evidence_mrr"] is None
+
+
+def test_score_result_judges_expected_and_actual_behavior():
+    item = {
+        "question_id": "LLM-Q015-1",
+        "source_files": "[]",
+        "key_fields": "",
+        "llm_answerability": "답변 불가",
+    }
+    refused = {
+        "status": "completed",
+        "sources": [],
+        "response": "**제공된 문서에서 확인할 수 없습니다.**",
+    }
+    answered = {**refused, "response": "사업 기간은 12개월입니다."}
+
+    assert score_result(item, refused)["expected_behavior"] == "거절"
+    assert score_result(item, refused)["actual_behavior"] == "거절"
+    assert score_result(item, answered)["actual_behavior"] == "답변"
+
+    # '부분 답변 가능'은 있는 만큼 답해야 하므로 기대 행동이 '답변'입니다.
+    partial = {**item, "llm_answerability": "부분 답변 가능"}
+    assert score_result(partial, answered)["expected_behavior"] == "답변"
+
+
+def test_score_result_rejects_unknown_answerability():
+    item = {
+        "question_id": "LLM-Q000-1",
+        "source_files": "[]",
+        "key_fields": "",
+        "llm_answerability": "모름",
+    }
+    result = {"status": "completed", "sources": [], "response": "답변입니다."}
+
+    with pytest.raises(ValueError, match="llm_answerability"):
+        score_result(item, result)
+
+
+def test_summarize_abstention_separates_answerable_and_unanswerable():
+    scores = (
+        [{"expected_behavior": "답변", "actual_behavior": "답변"}] * 40
+        + [{"expected_behavior": "거절", "actual_behavior": "답변"}] * 3
+        + [{"status": "skipped"}]
+    )
+
+    summary = summarize_abstention(scores)
+
+    # 전체 정확도는 40/43 = 0.93이지만, 거절해야 할 문항은 하나도 거절하지 못했습니다.
+    assert summary["answerable_accuracy"] == 1.0
+    assert (summary["answerable_correct"], summary["answerable_total"]) == (40, 40)
+    assert summary["abstention_recall"] == 0.0
+    assert (summary["abstention_correct"], summary["abstention_total"]) == (0, 3)
+    assert summary["balanced_accuracy"] == 0.5
+
+
+def test_summarize_abstention_returns_none_without_unanswerable():
+    summary = summarize_abstention(
+        [{"expected_behavior": "답변", "actual_behavior": "답변"}]
+    )
+
+    assert summary["abstention_recall"] is None
+    assert summary["balanced_accuracy"] is None
