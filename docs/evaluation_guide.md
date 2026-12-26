@@ -123,9 +123,18 @@ uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
 평가셋은 평가 실행과 같은 `evaluation.dataset_path`에서 읽습니다.
 
 - `source_recall`: 정답 문서 중 검색된 문서의 비율
+- `evidence_recall`: 정답 근거 문장 중 검색된 청크(상위 K개)에 들어 있는 문장의 비율
+- `evidence_hit`: 정답 근거 문장이 하나라도 검색됐는지 여부
+- `evidence_mrr`: 정답 근거 문장이 처음 들어 있는 청크 순위의 역수 (없으면 0)
 - `key_field_match`: 답변에 핵심 값 문자열이 모두 포함됐는지 여부
 - `None`: 해당 지표의 채점 대상이 아님
 - `skipped`: 평가를 실행하지 않은 문항
+
+근거 지표는 다음 기준으로 계산합니다.
+
+- 근거 문장은 검수 근거(`reviewed_evidence`)를 쓰고, 없으면 원문 일치가 확인된 LLM 근거(`llm_evidence`, `quote_matches_original`)를 씁니다.
+- 공백·줄바꿈을 없애고 유니코드 형태를 맞춘 뒤, 근거 문장 전체가 한 청크 안에 들어 있으면 검색된 것으로 봅니다. 청킹 실험 노트북과 같은 기준입니다.
+- 검색 청크(`contexts`)는 `save_results: true`로 저장한 결과에만 있습니다. 청크가 없는 결과, 답변 불가 문항, 근거가 없는 문항은 `None`입니다.
 
 ## 오류 대응
 
@@ -140,6 +149,6 @@ uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
 
 - 후속 질문은 평가 실행 중 직전 질문과 생성 답변을 전달합니다. CLI는 단일 질문 방식으로 실행합니다.
 - Q005의 거절 여부는 아직 자동 채점하지 않습니다.
-- 문서 검색 점수는 정답 근거가 검색된 청크에 포함됐는지까지 확인하지 않습니다.
+- 근거 문장이 청크 경계에서 잘리면 찾지 못한 것으로 셉니다. 청크가 작을수록 불리할 수 있습니다.
 - 핵심 값은 문자열로 비교하므로 같은 금액이라도 표현이 다르면 불일치할 수 있습니다.
 - 기존 평가 노트북의 RAGAS 지표와 MRR은 아직 연결하지 않았습니다.
