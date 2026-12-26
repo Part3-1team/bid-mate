@@ -169,3 +169,85 @@ def test_score_result_returns_none_without_key_fields():
 
     assert score["key_field_match"] is None
     assert score["key_field_recall"] is None
+
+
+def test_score_result_checks_evidence_in_ranked_contexts():
+    item = {
+        "question_id": "LLM-Q000-1",
+        "source_files": '["first.pdf"]',
+        "key_fields": "",
+        "llm_answerability": "답변 가능",
+        "reviewed_evidence": json.dumps(
+            [
+                {"quote": "사업예산 : 1,000원\n(VAT 포함)"},
+                {"quote": "사업기간: 12개월"},
+            ],
+            ensure_ascii=False,
+        ),
+    }
+    result = {
+        "status": "completed",
+        "sources": ["first.pdf, PDF 뷰어 1쪽"],
+        "response": "답변입니다.",
+        "contexts": [
+            "보안 요구사항",
+            "사업 개요\n사업예산 :  1,000원 (VAT 포함)",
+        ],
+    }
+
+    score = score_result(item, result)
+
+    # 정답 문서는 찾았지만 근거 두 문장 중 하나만 2위 청크에 있습니다.
+    assert score["source_recall"] == 1.0
+    assert score["evidence_recall"] == 0.5
+    assert score["evidence_hit"] is True
+    assert score["evidence_mrr"] == 0.5
+
+
+def test_score_result_uses_matched_llm_evidence_without_review():
+    item = {
+        "question_id": "LLM-Q000-1",
+        "source_files": '["first.pdf"]',
+        "key_fields": "",
+        "reviewed_evidence": "",
+        "llm_evidence": json.dumps(
+            [
+                {"quote": "원문과 다른 문장", "quote_matches_original": False},
+                {"quote": "사업기간: 12개월", "quote_matches_original": True},
+            ],
+            ensure_ascii=False,
+        ),
+    }
+    result = {
+        "status": "completed",
+        "sources": [],
+        "response": "답변입니다.",
+        "contexts": ["무관한 청크"],
+    }
+
+    score = score_result(item, result)
+
+    assert score["evidence_recall"] == 0.0
+    assert score["evidence_hit"] is False
+    assert score["evidence_mrr"] == 0.0
+
+
+def test_score_result_skips_evidence_for_unanswerable_or_missing_contexts():
+    item = {
+        "question_id": "LLM-Q000-1",
+        "source_files": '["first.pdf"]',
+        "key_fields": "",
+        "reviewed_evidence": json.dumps([{"quote": "사업기간: 12개월"}]),
+    }
+    result = {"status": "completed", "sources": [], "response": "답변입니다."}
+
+    # 검색 청크를 저장하지 않은 결과는 채점하지 않습니다.
+    assert score_result(item, result)["evidence_recall"] is None
+
+    unanswerable = {**item, "llm_answerability": "답변 불가"}
+    with_contexts = {**result, "contexts": ["사업기간: 12개월"]}
+    score = score_result(unanswerable, with_contexts)
+
+    assert score["evidence_recall"] is None
+    assert score["evidence_hit"] is None
+    assert score["evidence_mrr"] is None
