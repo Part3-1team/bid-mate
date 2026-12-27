@@ -99,7 +99,7 @@ uv run python app/cli.py
 ## 평가 실행
 
 `configs/evaluation.yaml`은 `configs/baseline.yaml`을 상속하므로 RAG 설정이 같고, 대상 문서만 평가 문항의 근거 문서로 다릅니다.
-평가셋은 `data/raw/evaluation/eval_5_questions.jsonl`에 둡니다.
+기본 평가셋은 `data/raw/evaluation/answer_review_final.jsonl`(검수본 43문항)입니다.
 
 ```bash
 # 평가 실행 (API 비용 발생) → outputs/evaluation_날짜_시간.jsonl 저장
@@ -139,7 +139,7 @@ baseline RAG를 평가셋으로 채점하는 노트북입니다. Retrieval 지�
   버전을 바꿀 때는 `pyproject.toml`과 노트북의 Colab 설치 셀을 함께 갱신합니다.
 - Colab: 첫 설치 셀을 실행합니다. 로컬: `uv sync --locked`로 같은 버전이 설치됩니다.
   다만 현재 노트북은 Google Drive 경로와 Colab 비밀값(`google.colab`)을 사용하므로 Colab에서 실행합니다.
-- 평가셋(`평가셋_5문항.csv`)은 RFP 원문 내용을 담고 있어 저장소에 넣지 않고 팀 Google Drive에서 읽습니다.
+- 기본 평가셋은 `data/raw/evaluation/answer_review_final.jsonl`입니다. `EVAL_SET`을 `"5문항"`으로 바꾸면 같은 폴더의 `평가셋_5문항.csv`를 읽습니다. 평가셋은 팀 Google Drive에서 받아 로컬에 둡니다.
 - LLM 채점은 OpenAI API 비용이 발생합니다.
 
 ### 데이터 처리 및 공통 기능
