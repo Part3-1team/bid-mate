@@ -21,7 +21,7 @@ data:
 
 evaluation:
   # 저장소 루트 기준 경로입니다. 평가셋은 커밋하지 않습니다(data/는 Git 제외).
-  dataset_path: data/raw/evaluation/new_eval_43_set.jsonl
+  dataset_path: data/raw/evaluation/answer_review_final.jsonl
   output_dir: outputs
 
 logging:

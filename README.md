@@ -99,7 +99,7 @@ uv run python app/cli.py
 ## 평가 실행
 
 `configs/evaluation.yaml`은 `configs/baseline.yaml`을 상속하므로 RAG 설정이 같고, 대상 문서만 평가 문항의 근거 문서로 다릅니다.
-평가셋은 `data/raw/evaluation/eval_5_questions.jsonl`에 둡니다.
+기본 평가셋은 `data/raw/evaluation/answer_review_final.jsonl`(검수본 43문항)입니다.
 
 ```bash
 # 평가 실행 (API 비용 발생) → outputs/evaluation_날짜_시간.jsonl 저장
