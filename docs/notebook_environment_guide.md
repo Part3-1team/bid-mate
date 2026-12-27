@@ -83,6 +83,8 @@ KeyError: 'question_id'
 | 평가셋 읽기 | `src/bid_mate/evaluation/dataset.py` | JSONL 형식과 문항 필드 |
 | 평가 실행 | `src/bid_mate/evaluation/run.py` | 평가 질문 실행과 결과 저장 |
 | 기본 채점 | `src/bid_mate/evaluation/score.py` | 검색 문서와 핵심 값 비교 |
+| 평가 결과 연결·RAGAS | `src/bid_mate/evaluation/results.py` | 평가셋·실행 결과 문항 ID, 저장된 근거와 선택적 API 채점 |
+| 평가 표·그래프 | `src/bid_mate/evaluation/visualization.py` | JSONL 저장, 한글 글꼴과 그래프 표시 |
 
 ### 3. 코드 검사에서 자주 보는 메시지
 
@@ -96,6 +98,8 @@ KeyError: 'question_id'
 | `KeyError` | 코드가 찾는 항목이 데이터에 없음 | 코드가 기대하는 필드와 입력 데이터 비교 |
 
 `uvx prek run`은 스테이징된 파일에 여러 검사를 실행합니다. 일부 검사는 파일을 자동 수정하며, 수정이 일어나면 첫 실행이 실패로 표시될 수 있습니다. 이때 수정 내용을 확인하고 다시 스테이징한 뒤 검사를 재실행합니다.
+
+평가 노트북에서 `ImportError: cannot import name ...`이 발생하면 현재 브랜치와 `.venv` 커널을 확인하고 커널을 재시작해 보세요. Python 파일을 수정하거나 브랜치를 전환해도 이미 실행 중인 커널이 이전 모듈을 기억할 수 있습니다. 커널을 재시작해도 해결되지 않으면 오류에 표시된 파일과 함수가 현재 브랜치에 있는지 확인합니다.
 
 ### 4. 질문할 때 함께 공유하면 좋은 정보
 
