@@ -1,6 +1,7 @@
 """저장된 평가 결과를 표와 그래프로 표시합니다."""
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +20,6 @@ METRICS = (
     "evidence_mrr",
     "key_field_match",
     "key_field_recall",
-    "abstention_ok",
     "factual_correctness",
     "faithfulness",
 )
@@ -67,12 +67,26 @@ def make_report(frame: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+def _replace_nan(value: Any) -> Any:
+    """중첩된 결과의 NaN을 JSON의 null로 보존합니다."""
+    if isinstance(value, float) and math.isnan(value):
+        return None
+    if isinstance(value, dict):
+        return {key: _replace_nan(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_replace_nan(item) for item in value]
+    return value
+
+
 def save_scores(rows: list[dict[str, Any]], path: Path) -> None:
     """문항별 결과를 JSONL로 기록하며 기존 파일을 덮어쓰지 않습니다."""
+    lines = [
+        json.dumps(_replace_nan(row), ensure_ascii=False, allow_nan=False) + "\n"
+        for row in rows
+    ]
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8") as file:
-        for row in rows:
-            file.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
+        file.writelines(lines)
 
 
 def abstention_summary(rows: list[dict[str, Any]]) -> dict:

@@ -1,8 +1,11 @@
 """저장된 평가 결과를 API 호출 없이 연결하고 채점합니다."""
 
+import json
+
 import pytest
 
 from bid_mate.evaluation.results import evaluate_records
+from bid_mate.evaluation.visualization import make_report, results_frame, save_scores
 
 
 @pytest.fixture
@@ -70,3 +73,18 @@ def test_evidence_and_expected_behavior_use_main_score(dataset):
     assert row["actual_behavior"] == "거절"
     assert row["abstention_ok"] == 1.0
     assert row["evidence_recall"] is None
+
+
+def test_report_omits_overall_abstention_accuracy(dataset):
+    row = evaluate_records(dataset, [{"question_id": "Q1", "status": "failed"}])[0]
+    report = make_report(results_frame([row]))
+    assert "abstention_ok" not in report["지표"].tolist()
+
+
+def test_save_scores_converts_nested_nan_to_null(tmp_path):
+    path = tmp_path / "scores.jsonl"
+    save_scores([{"score": float("nan"), "nested": [1, {"score": float("nan")}]}], path)
+    assert json.loads(path.read_text(encoding="utf-8")) == {
+        "score": None,
+        "nested": [1, {"score": None}],
+    }
