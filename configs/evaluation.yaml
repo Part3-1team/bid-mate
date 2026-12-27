@@ -4,7 +4,9 @@
 base: baseline.yaml
 
 data:
-  # [baseline과 다름] 43문항 평가셋의 대상 문서 10개를 읽습니다.
+  # [baseline과 다름] 평가 문항의 정답 근거 문서만 읽습니다.
+  # 평가셋을 바꾸면 해당 질문이 참조하는 문서로 이 목록도 바꿔야 합니다.
+  # 43문항 평가셋의 정답 근거 문서 10개입니다.
   selected_files:
     - "고려대학교_차세대 포털·학사 정보시스템 구축사업.pdf"
     - "서울특별시_2024년 지도정보 플랫폼 및 전문활용 연계 시스템 고도화 용.pdf"
@@ -19,8 +21,10 @@ data:
 
 evaluation:
   # 저장소 루트 기준 경로입니다. 평가셋은 커밋하지 않습니다(data/는 Git 제외).
-  dataset_path: data/raw/evaluation/new_eval_43_set.jsonl
+  dataset_path: data/raw/evaluation/answer_review_final.jsonl
   output_dir: outputs
+  # 답변 모델과 별도로 고정해 실험 간 채점 기준을 유지합니다.
+  judge_model: gpt-6-luna
 
 logging:
   save_results: true

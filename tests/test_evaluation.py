@@ -5,7 +5,12 @@ import json
 import pytest
 
 from bid_mate.evaluation.dataset import load_dataset
-from bid_mate.evaluation.score import score_result, summarize_abstention
+from bid_mate.evaluation.score import (
+    classify_abstention,
+    is_refusal,
+    score_result,
+    summarize_abstention,
+)
 
 
 def test_load_dataset_reads_jsonl(tmp_path):
@@ -315,3 +320,43 @@ def test_summarize_abstention_returns_none_without_unanswerable():
 
     assert summary["abstention_recall"] is None
     assert summary["balanced_accuracy"] is None
+
+
+@pytest.mark.parametrize(
+    ("response", "status", "expected"),
+    [
+        ("문서에는 실제 낙찰 업체가 기재되어 있지 않습니다.", "completed", "거절"),
+        ("문서만으로는 실제 운영 성과를 확인할 수 없습니다.", "completed", "거절"),
+        (
+            "최종 계약 금액은 확인할 수 없습니다. 문서에는 소요예산이 기재되어 있습니다.",
+            "completed",
+            "거절",
+        ),
+        (
+            "기간은 120일입니다. 다만 예산은 확인할 수 없습니다.",
+            "completed",
+            "부분 답변",
+        ),
+        ("예산은 확인할 수 없습니다.\n- 기간: 120일", "completed", "부분 답변"),
+        ("기간은 120일입니다.", "completed", "답변"),
+        (" ", "completed", "빈 응답"),
+        (float("nan"), "completed", "빈 응답"),
+        (None, "failed", "실행 실패"),
+    ],
+)
+def test_classify_abstention(response, status, expected):
+    assert classify_abstention(response, status) == expected
+    if status == "completed":
+        assert is_refusal(response) == (expected == "거절")
+
+
+def test_summarize_abstention_counts_partial_and_excludes_unscored():
+    scores = [
+        {"expected_behavior": "답변", "actual_behavior": "부분 답변"},
+        {"expected_behavior": "답변", "actual_behavior": "빈 응답"},
+        {"expected_behavior": "거절", "actual_behavior": "실행 실패"},
+        {"expected_behavior": "거절", "actual_behavior": "부분 답변"},
+    ]
+    summary = summarize_abstention(scores)
+    assert (summary["answerable_correct"], summary["answerable_total"]) == (1, 1)
+    assert (summary["abstention_correct"], summary["abstention_total"]) == (0, 1)

@@ -4,7 +4,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
-from bid_mate.evaluation.score import is_refusal, parse_source_files, score_result
+from bid_mate.evaluation.score import parse_source_files, score_result
 
 
 def _file_key(value: str) -> str:
@@ -53,6 +53,7 @@ def evaluate_records(
             "source_recall": None,
             "key_field_match": None,
             "key_field_recall": None,
+            "key_field_review": [],
             "mrr": None,
             "abstention_ok": None,
             "actual_behavior": None,
@@ -86,40 +87,55 @@ def evaluate_records(
                     ),
                     0.0,
                 )
-            if row["expected_behavior"] in {"답변", "거절"}:
+            if row["expected_behavior"] in {"답변", "거절"} and row[
+                "actual_behavior"
+            ] in {"답변", "부분 답변", "거절"}:
                 row["abstention_ok"] = float(
-                    row["actual_behavior"] == row["expected_behavior"]
+                    (row["actual_behavior"] == "거절")
+                    == (row["expected_behavior"] == "거절")
                 )
         evaluated.append(row)
     return evaluated
 
 
 async def score_with_ragas(
-    rows: list[dict[str, Any]], model: str
+    rows: list[dict[str, Any]], model: str, *, progress_path: Path | None = None
 ) -> list[dict[str, Any]]:
-    """완료된 결과에 선택적으로 RAGAS 점수를 추가합니다. API 비용이 발생합니다."""
+    """최신 진단 함수를 사용합니다. 지정한 경우 문항별 결과를 즉시 저장합니다."""
+    import json
+
     from openai import AsyncOpenAI
     from ragas.llms import llm_factory
-    from ragas.metrics.collections import FactualCorrectness, Faithfulness
+
+    from bid_mate.evaluation.factual_correctness import evaluate_factual_correctness
+    from bid_mate.evaluation.faithfulness import evaluate_faithfulness
 
     judge = llm_factory(model, client=AsyncOpenAI(), max_tokens=4096)
-    factual = FactualCorrectness(llm=judge)
-    faithfulness = Faithfulness(llm=judge)
+    if progress_path is not None:
+        progress_path.parent.mkdir(parents=True, exist_ok=True)
+        with progress_path.open("x", encoding="utf-8"):
+            pass
     scored = []
     for row in rows:
-        item = {**row, "factual_correctness": None, "faithfulness": None}
+        item = {
+            **row,
+            "factual_correctness": None,
+            "faithfulness": None,
+            "factual_correctness_detail": None,
+            "faithfulness_detail": None,
+            "judge_model": model,
+        }
         if item["status"] == "completed":
-            if item.get("reference") and item.get("expected_behavior") != "거절":
-                value = await factual.ascore(
-                    response=item["response"], reference=item["reference"]
-                )
-                item["factual_correctness"] = value.value
-            if item.get("contexts") and not is_refusal(item["response"]):
-                value = await faithfulness.ascore(
-                    user_input=item["question"],
-                    response=item["response"],
-                    retrieved_contexts=item["contexts"],
-                )
-                item["faithfulness"] = value.value
+            if item.get("source_labels") is None:
+                item["source_labels"] = item.get("sources")
+            factual = await evaluate_factual_correctness(item, judge)
+            faithfulness = await evaluate_faithfulness(item, judge)
+            item["factual_correctness"] = factual["score"]
+            item["faithfulness"] = faithfulness["score"]
+            item["factual_correctness_detail"] = factual
+            item["faithfulness_detail"] = faithfulness
         scored.append(item)
+        if progress_path is not None:
+            with progress_path.open("a", encoding="utf-8") as file:
+                file.write(json.dumps(item, ensure_ascii=False, allow_nan=False) + "\n")
     return scored

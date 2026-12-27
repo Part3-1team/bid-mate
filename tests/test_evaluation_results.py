@@ -1,10 +1,11 @@
 """저장된 평가 결과를 API 호출 없이 연결하고 채점합니다."""
 
+import asyncio
 import json
 
 import pytest
 
-from bid_mate.evaluation.results import evaluate_records
+from bid_mate.evaluation.results import evaluate_records, score_with_ragas
 from bid_mate.evaluation.visualization import make_report, results_frame, save_scores
 
 
@@ -88,3 +89,39 @@ def test_save_scores_converts_nested_nan_to_null(tmp_path):
         "score": None,
         "nested": [1, {"score": None}],
     }
+
+
+def test_ragas_uses_latest_diagnostics_and_saves_progress(tmp_path, monkeypatch):
+    import openai
+    import ragas.llms
+
+    from bid_mate.evaluation import factual_correctness, faithfulness
+
+    async def factual(item, judge):
+        return {"score": None, "status": "failed", "reason": "scoring_error"}
+
+    async def faith(item, judge):
+        assert item["source_labels"] == ["first.pdf, PDF 뷰어 1쪽"]
+        return {"score": 0.5, "status": "success", "claims": ["근거"]}
+
+    monkeypatch.setattr(openai, "AsyncOpenAI", lambda: object())
+    monkeypatch.setattr(ragas.llms, "llm_factory", lambda *args, **kwargs: object())
+    monkeypatch.setattr(factual_correctness, "evaluate_factual_correctness", factual)
+    monkeypatch.setattr(faithfulness, "evaluate_faithfulness", faith)
+    path = tmp_path / "progress.jsonl"
+    rows = [
+        {
+            "question_id": "Q1",
+            "status": "completed",
+            "sources": ["first.pdf, PDF 뷰어 1쪽"],
+        }
+    ]
+
+    result = asyncio.run(score_with_ragas(rows, "judge-model", progress_path=path))
+
+    assert result[0]["factual_correctness"] is None
+    assert result[0]["factual_correctness_detail"]["reason"] == "scoring_error"
+    assert result[0]["faithfulness"] == 0.5
+    assert json.loads(path.read_text(encoding="utf-8"))["judge_model"] == "judge-model"
+    with pytest.raises(FileExistsError):
+        asyncio.run(score_with_ragas(rows, "judge-model", progress_path=path))

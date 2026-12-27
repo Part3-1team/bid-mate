@@ -99,7 +99,7 @@ uv run python app/cli.py
 ## 평가 실행
 
 `configs/evaluation.yaml`은 `configs/baseline.yaml`을 상속하므로 RAG 설정이 같고, 대상 문서만 평가 문항의 근거 문서로 다릅니다.
-평가셋 JSONL은 `configs/evaluation.yaml`의 `evaluation.dataset_path`에 지정한 위치에 둡니다.
+평가셋 JSONL은 `configs/evaluation.yaml`의 `evaluation.dataset_path`에 지정한 위치에 둡니다. 현재 기본 경로는 `data/raw/evaluation/answer_review_final.jsonl`입니다.
 
 ```bash
 # 평가 실행 (API 비용 발생). 저장 설정이 true이면 결과 경로가 출력됩니다.
@@ -135,6 +135,7 @@ uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
 
 - 팀 기본 환경은 로컬이며, 프로젝트 `.venv` 커널을 선택합니다. Colab 전체 실행은 별도 검증이 필요합니다.
 - 기본 채점은 API 없이 실행합니다. 선택적인 RAGAS 채점은 API 비용이 발생합니다.
+- `ragas`는 `0.4.4`로 고정하며, 선택적으로 `FactualCorrectness`와 `Faithfulness` 지표를 사용합니다.
 - 결과 저장은 JSONL을 사용하며, 노트북 셀의 `RESULT_PATH`를 실제 결과 경로로 변경합니다. 자세한 순서는 [평가 실행 안내](docs/evaluation_guide.md#저장된-결과를-노트북에서-평가시각화하기)를 참고합니다.
 
 ### 데이터 처리 및 공통 기능

@@ -164,7 +164,9 @@ def plot_diagnostics(frame: pd.DataFrame) -> None:
     else:
         matrix = pd.crosstab(behavior["expected_behavior"], behavior["actual_behavior"])
         matrix = matrix.reindex(
-            index=["답변", "거절"], columns=["답변", "거절"], fill_value=0
+            index=["답변", "거절"],
+            columns=["답변", "부분 답변", "거절"],
+            fill_value=0,
         )
         plt.figure(figsize=(6, 5))
         sns.heatmap(matrix, annot=True, fmt="d", cmap="Blues")

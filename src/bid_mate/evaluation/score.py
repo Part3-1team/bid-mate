@@ -2,15 +2,16 @@
 
 import argparse
 import json
+import re
 import unicodedata
 from pathlib import Path
 from typing import Any
 
 from bid_mate.evaluation.dataset import load_dataset, prepare_evaluation_rows
+from bid_mate.evaluation.key_fields import score_key_fields
 from bid_mate.evaluation.run import load_evaluation_config
 
-# 생성 프롬프트가 근거가 없을 때 쓰도록 한 거절 문구입니다(V1 평가 노트북과 같은 목록).
-# 생성 프롬프트의 거절 문구를 바꾸면 이 목록도 함께 바꿔야 합니다.
+# 생성 프롬프트의 고정 거절 문구도 보류 신호로 인식합니다.
 REFUSAL_PREFIXES = (
     "문서에서 찾을 수 없습니다",
     "검색 결과가 없어 확인할 수 없습니다",
@@ -21,6 +22,19 @@ REFUSAL_PREFIXES = (
     "제공된 문서에 해당 정보가 없습니다",
     "제공된 문서에는 해당 정보가 없습니다",
 )
+
+UNAVAILABLE = re.compile(
+    r"(?:확인|파악|판단|특정|답변|비교|정리|찾을)\s*(?:할\s*)?수\s*없"
+    r"|(?:확인|제공|기재|명시|제시|포함|언급|공개)\s*(?:되|되어\s*있)지\s*않"
+    r"|(?:정보|내용|근거|자료|문서|발췌문)(?:가|이|에는|에)?\s*없"
+    r"|확인\s*불가|알\s*수\s*없|모르겠습니다"
+)
+PARTIAL_SCOPE = re.compile(
+    r"일부(?:만|는|를)?\s*확인|일부만|그\s*부분|나머지"
+    r"|확인(?:되|할 수 있)(?:지만|으나)|확인(?:되는|된)\s*(?:내용|사항|항목)"
+)
+ANSWER_BLOCK = re.compile(r"^(?:[-+]\s+|\d+[.)]\s+)")
+TABLE_SEPARATOR = re.compile(r"\|[|:\-\s]+\|")
 
 # 검수본의 답변 가능 여부 → 챗봇이 해야 할 행동.
 # '부분 답변 가능'과 '확인 필요'는 문서에 있는 만큼 답해야 하므로 '답변'으로 봅니다.
@@ -115,9 +129,60 @@ def score_evidence(quotes: list[str], contexts: list[str]) -> dict:
     }
 
 
+def classify_abstention(response: Any, status: str | None = None) -> str:
+    """응답의 보류 범위를 판별하고 실행 실패와 빈 응답을 따로 표시합니다."""
+    if status not in (None, "completed"):
+        return "실행 실패" if status != "skipped" else "실행 제외"
+    if not isinstance(response, str) or not response.strip():
+        return "빈 응답"
+
+    text = re.sub(r"【[^】]*】", "", response).replace("*", "")
+    text = re.sub(r"(?m)^\s*출처\s*:.*$", "", text).strip()
+    if not text:
+        return "빈 응답"
+    clauses = [
+        clause.strip()
+        for clause in re.split(r"(?<=[.!?。])\s+|\n+|,\s*(?=다만\s)", text)
+        if clause.strip() and not clause.lstrip().startswith("#")
+    ]
+    limitations = [
+        index
+        for index, clause in enumerate(clauses)
+        if UNAVAILABLE.search(clause) or clause.startswith(REFUSAL_PREFIXES)
+    ]
+    if not limitations:
+        return "답변"
+
+    first_limit = limitations[0]
+    table_start = next(
+        (
+            index
+            for index, clause in enumerate(clauses)
+            if TABLE_SEPARATOR.fullmatch(clause)
+        ),
+        len(clauses),
+    )
+    # 보류 이전의 답변, 명시적인 부분 확인, 별도 항목의 본문을 부분 답변 신호로 봅니다.
+    # 보류 뒤에 붙는 일반 설명만으로는 일부 질문에 답했다고 간주하지 않습니다.
+    if (
+        first_limit > 0
+        or PARTIAL_SCOPE.search(text)
+        or any(
+            (
+                ANSWER_BLOCK.match(clause)
+                or (index > table_start and clause.startswith("|"))
+            )
+            and index not in limitations
+            for index, clause in enumerate(clauses)
+        )
+    ):
+        return "부분 답변"
+    return "거절"
+
+
 def is_refusal(response: str) -> bool:
-    """답변이 거절 문구로 시작하면 True입니다. 앞의 공백과 굵게 표시(*)는 무시합니다."""
-    return str(response).strip().lstrip("*").startswith(REFUSAL_PREFIXES)
+    """질문의 답을 보류한 응답을 판별합니다."""
+    return classify_abstention(response) == "거절"
 
 
 def get_expected_behavior(item: dict) -> str | None:
@@ -154,12 +219,16 @@ def summarize_abstention(scores: list[dict]) -> dict:
     judged = [
         score
         for score in scores
-        if score.get("expected_behavior") and score.get("actual_behavior")
+        if score.get("expected_behavior")
+        and score.get("actual_behavior") in ("답변", "부분 답변", "거절")
     ]
 
     def rate(expected: str) -> tuple[int, int, float | None]:
         group = [score for score in judged if score["expected_behavior"] == expected]
-        correct = sum(score["actual_behavior"] == expected for score in group)
+        correct = sum(
+            (score["actual_behavior"] == "거절") == (expected == "거절")
+            for score in group
+        )
         return correct, len(group), correct / len(group) if group else None
 
     answered, answerable_total, answerable_accuracy = rate("답변")
@@ -187,6 +256,12 @@ def score_result(item: dict, result: dict) -> dict:
             "question_id": item["question_id"],
             "status": "skipped",
         }
+    if result["status"] != "completed":
+        return {
+            "question_id": item["question_id"],
+            "status": result["status"],
+            "actual_behavior": "실행 실패",
+        }
 
     expected_sources = parse_source_files(item["source_files"])
     actual_sources = result["sources"]
@@ -200,32 +275,13 @@ def score_result(item: dict, result: dict) -> dict:
     else:
         source_recall = None
 
-    # 핵심값은 '이름=값;이름=값' 형식이고, 값에 '|'로 대체 표현을 나열할 수 있습니다.
-    key_values = [
-        [option.strip() for option in field.split("=", 1)[1].split("|")]
-        for field in item["key_fields"].split(";")
-        if "=" in field
-    ]
-    key_values = [[option for option in options if option] for options in key_values]
-    key_values = [options for options in key_values if options]
-
-    def normalize(text: str) -> str:
-        return text.replace(",", "").replace(" ", "")
-
-    if key_values:
-        response = normalize(result["response"])
-        # 핵심값마다 대체 표현 중 하나라도 답변에 있으면 맞힌 것으로 봅니다.
-        hits = [
-            any(normalize(option) in response for option in options)
-            for options in key_values
-        ]
-        # match: 모두 맞혀야 True (0/1 기준), recall: 맞힌 핵심값 비율 (0~1 부분 점수)
-        key_field_match = all(hits)
-        key_field_recall = sum(hits) / len(hits)
-    else:
-        # 핵심값이 없는 문항은 채점 대상이 아니므로 0이 아니라 None입니다.
-        key_field_match = None
-        key_field_recall = None
+    key_field_scores = score_key_fields(
+        item["key_fields"],
+        result.get("response"),
+        question_type=item.get("question_type"),
+        reference=item.get("answer"),
+        question=item.get("question"),
+    )
 
     # 답변 불가 문항, 근거가 없는 문항, 검색 청크를 저장하지 않은 결과는 채점하지 않습니다.
     quotes = parse_evidence_quotes(item)
@@ -243,10 +299,11 @@ def score_result(item: dict, result: dict) -> dict:
         "question_id": item["question_id"],
         "status": "completed",
         "source_recall": source_recall,
-        "key_field_match": key_field_match,
-        "key_field_recall": key_field_recall,
+        **key_field_scores,
         "expected_behavior": get_expected_behavior(item),
-        "actual_behavior": "거절" if is_refusal(result["response"]) else "답변",
+        "actual_behavior": classify_abstention(
+            result.get("response"), result["status"]
+        ),
         **evidence_scores,
     }
 
