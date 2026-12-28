@@ -7,7 +7,7 @@ description: 단위 비교 (500토큰, 겹침 100토큰)
 
 data:
   zip_path: data/raw/files.zip
-  # V1 문서 10개 (평가셋_재민_검수본.csv의 source_files 기준, ZIP 안의 이름 그대로).
+  # V1 문서 10개 (최종 평가셋 answer_review_final.jsonl의 source_files 기준, ZIP 안의 이름 그대로).
   # 비워 두면 노트북이 실행을 멈춥니다 (문서 100개 전체 임베딩 방지).
   selected_files:
     - "고려대학교_차세대 포털·학사 정보시스템 구축사업.pdf"
@@ -38,8 +38,8 @@ generation:
   model: gpt-6-luna
 
 evaluation:
-  # 팀 드라이브의 평가셋_재민_검수본.csv를 이 위치에 둡니다. 저장소 루트 기준, Git에는 올리지 않습니다.
-  # answer_drafts.jsonl 경로를 적어도 읽습니다.
-  eval_path: data/processed/evaluation/평가셋_재민_검수본.csv
+  # 팀 드라이브 v1_new_eval_data_english/answer_review_final.jsonl(최종 평가셋)을 이 위치에 둡니다. configs/evaluation.yaml과 같은 경로이며, Git에는 올리지 않습니다.
+  # 검수본 CSV나 answer_drafts.jsonl 경로를 적어도 읽습니다.
+  eval_path: data/raw/evaluation/answer_review_final.jsonl
   multi_turn: first_turn     # first_turn: 1번째 발화만 | concat_previous: 앞 질문을 붙여 모든 발화 채점
-  only_matched_quotes: true  # 원문과 정확히 일치하는 근거만 근거 지표에 사용
+  only_matched_quotes: true  # 검수 근거, 없으면 원문과 일치한 LLM 근거만 사용 (공식 채점과 같음)
