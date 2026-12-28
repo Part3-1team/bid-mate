@@ -7,7 +7,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-from bid_mate.config import ROOT, load_config
+from bid_mate.config import ROOT, display_path, load_config
 from bid_mate.preprocessing import hwp, pdf
 from bid_mate.preprocessing.parse import _extract_files
 from bid_mate.preprocessing.store import DEFAULT_DB, save_document
@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> None:
             print(f"[{number}/{len(paths)}] {status}: {path.name}")
     print("상태별 문서 수:", counts)
     print(f"소요 시간: {time.perf_counter() - started:.1f}초")
-    print("저장:", args.output)
+    print("저장:", display_path(args.output))
 
 
 if __name__ == "__main__":

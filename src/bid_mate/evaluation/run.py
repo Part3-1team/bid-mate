@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from bid_mate.config import ROOT, load_config, should_save_results
+from bid_mate.config import ROOT, display_path, load_config, should_save_results
 from bid_mate.evaluation.dataset import load_dataset, prepare_evaluation_rows
 from bid_mate.pipeline import answer_question, prepare_index
 from bid_mate.run_records import append_record, create_run_file
@@ -43,19 +43,21 @@ def main(argv: list[str] | None = None) -> None:
     evaluation = config["evaluation"]
     dataset_path = evaluation["dataset_path"]
     if not dataset_path.is_file():
-        raise FileNotFoundError(f"평가셋을 찾을 수 없습니다: {dataset_path}")
+        raise FileNotFoundError(
+            f"평가셋을 찾을 수 없습니다: {display_path(dataset_path)}"
+        )
 
     rows = prepare_evaluation_rows(load_dataset(dataset_path))
     """평가셋 원본 함수 사용 가능하도록 내용 변경"""
     dataset_sha256 = hashlib.sha256(dataset_path.read_bytes()).hexdigest()
     print("설정 파일:", config["config_file"])
-    print("평가셋:", dataset_path)
+    print("평가셋:", display_path(dataset_path))
     store = prepare_index(config)
     run_path = (
         create_run_file(evaluation["output_dir"] / "runs") if save_results else None
     )
     if run_path:
-        print("결과 저장:", run_path)
+        print("결과 저장:", display_path(run_path))
 
     for item in rows:
         question_id = item["question_id"]
@@ -136,7 +138,7 @@ def main(argv: list[str] | None = None) -> None:
         print("\n실행 결과를 저장하지 않았습니다.")
         return
 
-    print("\n결과 저장:", run_path)
+    print("\n결과 저장:", display_path(run_path))
 
 
 if __name__ == "__main__":
