@@ -92,6 +92,7 @@ data:
   - 한국한의학연구원_통합정보시스템 고도화 용역.hwp
   - 한국해양조사협회_2024년 항해용 간행물 품질관리 업무보조 시스템 구축.hwp
   - 한영대학_한영대학교 특성화 맞춤형 교육환경 구축 - 트랙운영 학사정보.hwp
+  parsed_sqlite_path: data/index/parsed_hwp_96_v2.sqlite
 evaluation:
   dataset_path: data/raw/evaluation/evaluation_v2_additional.jsonl
   output_dir: outputs

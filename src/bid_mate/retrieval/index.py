@@ -31,6 +31,15 @@ def get_index_dir(config: dict[str, Any]) -> Path:
             (package_dir / name).read_text(encoding="utf-8") for name in PIPELINE_FILES
         ],
     }
+    parsed_sqlite_path = config["data"].get("parsed_sqlite_path")
+    if parsed_sqlite_path:
+        database = Path(parsed_sqlite_path)
+        if not database.is_absolute():
+            database = ROOT / database
+        with database.open("rb") as file:
+            key["parsed_sqlite_sha256"] = hashlib.file_digest(
+                file, "sha256"
+            ).hexdigest()
     digest = hashlib.sha256(
         json.dumps(key, sort_keys=True, ensure_ascii=False).encode("utf-8")
     ).hexdigest()

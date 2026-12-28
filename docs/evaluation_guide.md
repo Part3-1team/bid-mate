@@ -233,3 +233,13 @@ uv run python -m bid_mate.evaluation.run --config configs/evaluation_v2.yaml
 10문서와 90문서라는 서로 다른 검색 조건에서 나온 결과임을 명시합니다.
 공통 질문의 정답 문서가 많으면 현재 `top_k: 5`에서 전체 출처 재현율에 한계가
 있으므로 질문과 검색 조건을 함께 검토합니다.
+
+추가 평가 설정은 `data/index/parsed_hwp_96_v2.sqlite`의 HWP 본문 88개와 원본 ZIP의 PDF 2개를 사용합니다. HWP 파일명과 SHA-256을 원본과 대조하며, 파싱 실패 또는 본문 누락은 중단하고 부분 파싱은 경고합니다. HWP 본문은 섹션 단위이므로 원본 PDF 페이지로 간주하지 않습니다. 원본 ZIP·SQLite·기본 평가 설정이 달라지면 문서 범위와 파싱 품질을 다시 확인합니다. SQLite의 내용이 바뀌면 별도 인덱스를 만듭니다. SQLite 데이터는 로컬에서 관리합니다.
+
+추가 평가 노트북은 기본 `answer_review_final.csv`와 같은 18개 열의
+`data/raw/evaluation/evaluation_v2_review.csv`를 검수 입력으로 사용합니다.
+Excel에서 CSV UTF-8로 저장하고, 노트북의 검수 CSV 변환 셀을 실행하면
+`evaluation_v2.yaml`에 지정된 `evaluation_v2_additional.jsonl`이 생성됩니다.
+정답 문서와 근거는 기존 평가셋과 같은 JSON 배열로 기록합니다. 검수 완료된
+17문항만 허용하며, 기존 JSONL의 내용이 바뀌면 덮어쓰기 전에 백업합니다.
+CSV 파일을 다른 이름으로 저장했다면 노트북의 `REVIEW_CSV_PATH`를 바꿉니다.

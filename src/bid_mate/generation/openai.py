@@ -77,7 +77,9 @@ def _source_label(hit: dict[str, Any]) -> str:
     source = str(hit["metadata"].get("source", "문서명 확인 필요"))
     page = hit["metadata"].get("page")
 
-    if isinstance(page, int) and source.lower().endswith(".hwp"):
+    if hit["metadata"].get("location_type") == "section":
+        location = f"HWP 섹션 {hit['metadata']['location']}"
+    elif isinstance(page, int) and source.lower().endswith(".hwp"):
         location = f"HWP 변환 PDF 기준 {page + 1}쪽"
     elif isinstance(page, int) and source.lower().endswith(".pdf"):
         location = f"PDF 뷰어 {page + 1}쪽"
