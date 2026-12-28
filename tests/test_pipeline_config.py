@@ -442,3 +442,32 @@ def test_evaluation_records_failure_before_stopping(tmp_path, monkeypatch):
     assert result["status"] == "failed"
     assert result["error_type"] == "RuntimeError"
     assert "민감할 수 있는 상세 오류" not in output.read_text(encoding="utf-8")
+
+
+def test_evaluation_run_accepts_explicit_config(tmp_path, monkeypatch):
+    config_path = tmp_path / "evaluation_v2.yaml"
+    seen = []
+
+    def capture_config(path):
+        seen.append(path)
+        raise ValueError("설정 선택 확인")
+
+    monkeypatch.setattr(evaluation_run, "load_evaluation_config", capture_config)
+    with pytest.raises(ValueError, match="설정 선택 확인"):
+        evaluation_run.main(["--config", str(config_path)])
+    assert seen == [config_path]
+
+
+def test_additional_evaluation_config_excludes_base_documents():
+    base = evaluation_run.load_evaluation_config()
+    additional = evaluation_run.load_evaluation_config(
+        ROOT / "configs" / "evaluation_v2.yaml"
+    )
+    base_documents = set(base["data"]["selected_files"])
+    additional_documents = set(additional["data"]["selected_files"])
+    assert len(base_documents) == 10
+    assert len(additional_documents) == 90
+    assert not base_documents & additional_documents
+    assert additional["evaluation"]["dataset_path"] == (
+        ROOT / "data/raw/evaluation/evaluation_v2_additional.jsonl"
+    )

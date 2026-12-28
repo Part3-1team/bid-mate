@@ -109,6 +109,9 @@ uv run python -m bid_mate.evaluation.run
 uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
 ```
 
+추가 90문서·17문항 평가는 검수 후 `uv run python -m bid_mate.evaluation.run --config configs/evaluation_v2.yaml`로 별도 실행합니다. 자세한 내용은 [평가 실행 안내](docs/evaluation_guide.md#기본-평가와-추가-평가-분리)를 참고하세요.
+
+
 자세한 내용은 [평가 실행 안내](docs/evaluation_guide.md)를 봅니다.
 
 ### RAG 및 모델 실험

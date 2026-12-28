@@ -31,6 +31,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--resume", type=Path, help="완료 문항을 재사용할 기존 평가 결과"
     )
+    parser.add_argument(
+        "--config", type=Path, help="평가 설정 파일 (기본: configs/evaluation.yaml)"
+    )
     args = parser.parse_args(argv)
     previous_results = load_dataset(args.resume) if args.resume else []
     completed = {
@@ -38,7 +41,9 @@ def main(argv: list[str] | None = None) -> None:
         for result in previous_results
         if result["status"] == "completed"
     }
-    config = load_evaluation_config()
+    config = (
+        load_evaluation_config(args.config) if args.config else load_evaluation_config()
+    )
     save_results = should_save_results(config)
     evaluation = config["evaluation"]
     dataset_path = evaluation["dataset_path"]
