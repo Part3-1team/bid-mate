@@ -36,23 +36,8 @@ def generate_answer(
             "seconds": 0.0,
         }
 
-    generation = config["generation"]
     if llm is None:
-        if generation["provider"] != "openai":
-            raise ValueError(f"지원하지 않는 provider: {generation['provider']}")
-
-        options = {
-            key: generation[key]
-            for key in (
-                "reasoning_effort",
-                "temperature",
-                "top_p",
-                "seed",
-                "max_tokens",
-            )
-            if key in generation
-        }
-        llm = ChatOpenAI(model=generation["model"], **options)
+        llm = _create_llm(config["generation"])
 
     started = time.perf_counter()
     response = (PROMPT | llm).invoke(
@@ -70,6 +55,33 @@ def generate_answer(
         "usage": dict(getattr(response, "usage_metadata", None) or {}),
         "seconds": round(elapsed, 2),
     }
+
+
+def _create_llm(generation: dict[str, Any]) -> ChatOpenAI:
+    """설정의 provider에 맞는 대화 모델을 준비합니다."""
+    provider = generation["provider"]
+    if provider not in ("openai", "local"):
+        raise ValueError(f"지원하지 않는 provider: {provider}")
+
+    options = {
+        key: generation[key]
+        for key in ("reasoning_effort", "temperature", "top_p", "seed", "max_tokens")
+        if key in generation
+    }
+    if provider == "local":
+        # vLLM 서버는 OpenAI와 같은 형식으로 요청을 받으므로 주소만 바꿉니다.
+        options["base_url"] = generation["base_url"]
+        # 실제 OpenAI 키를 로컬 서버로 보내지 않도록 임의의 값을 넣습니다.
+        options["api_key"] = "EMPTY"
+        # reasoning_effort는 OpenAI용이므로 빼고, Qwen3의 생각 과정은 아래 값으로 끕니다.
+        options.pop("reasoning_effort", None)
+        if "enable_thinking" in generation:
+            options["extra_body"] = {
+                "chat_template_kwargs": {
+                    "enable_thinking": generation["enable_thinking"]
+                }
+            }
+    return ChatOpenAI(model=generation["model"], **options)
 
 
 def _source_label(hit: dict[str, Any]) -> str:

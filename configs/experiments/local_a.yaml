@@ -1,0 +1,13 @@
+# 시나리오 A: 임베딩과 생성을 GCP VM의 GPU에서 로컬 모델로 실행합니다.
+# 아래에 없는 값(문서 목록, 청킹, top_k 등)은 evaluation.yaml과 baseline.yaml을 그대로 씁니다.
+base: ../evaluation.yaml
+
+embedding:
+  provider: local
+  model: BAAI/bge-m3
+
+generation:
+  provider: local
+  model: Qwen/Qwen3-8B
+  base_url: http://localhost:8000/v1   # vLLM 서버 주소
+  enable_thinking: false               # Qwen3의 생각 과정 출력을 끕니다
