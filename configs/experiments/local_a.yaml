@@ -9,5 +9,5 @@ embedding:
 generation:
   provider: local
   model: Qwen/Qwen3-8B
-  base_url: http://localhost:8000/v1   # vLLM 서버 주소
+  base_url: http://localhost:8010/v1   # vLLM 서버 주소
   enable_thinking: false               # Qwen3의 생각 과정 출력을 끕니다

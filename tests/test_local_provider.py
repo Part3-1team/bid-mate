@@ -27,7 +27,7 @@ def test_local_llm_uses_local_server_without_real_key(monkeypatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "real-key")
     llm = _create_llm(load_config(LOCAL_CONFIG)["generation"])
 
-    assert llm.openai_api_base == "http://localhost:8000/v1"
+    assert llm.openai_api_base == "http://localhost:8010/v1"
     assert llm.openai_api_key.get_secret_value() == "EMPTY"
     assert llm.reasoning_effort is None
     assert llm.extra_body == {"chat_template_kwargs": {"enable_thinking": False}}
