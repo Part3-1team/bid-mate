@@ -82,7 +82,7 @@ def _is_wmf(content: bytes) -> bool:
 
 
 def _to_ir(data: bytes, name: str) -> tuple[Any, list[str]]:
-    """IR로 읽습니다. 깨진 UTF-16 때문에 실패하면 보정해 한 번 더 읽습니다."""
+    """읽기에 실패하면 스타일 이름의 UTF-16 오류에 한해 보정해 재시도합니다."""
     from rhwp import Document
 
     try:
@@ -94,7 +94,7 @@ def _to_ir(data: bytes, name: str) -> tuple[Any, list[str]]:
         if not changed:
             raise
     ir = Document.from_bytes(repaired, source_uri=name).to_ir()
-    return ir, [f"깨진 스타일 이름 {changed}개를 '?'로 바꿔 읽음"]
+    return ir, [f"원본은 유지하고 깨진 스타일 이름 {changed}개를 '?'로 바꿔 읽음"]
 
 
 def parse_hwp(data: bytes, name: str) -> dict[str, Any]:
@@ -117,7 +117,7 @@ def parse_hwp(data: bytes, name: str) -> dict[str, Any]:
 
 
 def _extract_images(data: bytes) -> tuple[list[dict[str, Any]], list[str]]:
-    """BinData에서 열 수 있는 이미지만 꺼냅니다. 나머지는 경고로 남깁니다."""
+    """WMF는 헤더를 확인해 보관하고, 읽지 못한 이미지는 경고로 남깁니다."""
     images, warnings = [], []
     with olefile.OleFileIO(io.BytesIO(data)) as source:
         for path in source.listdir():
