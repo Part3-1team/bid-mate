@@ -35,11 +35,11 @@ uv run python -m bid_mate.evaluation.audit data/raw/evaluation/eval_reviewed.jso
 
 ### 평가셋과 문서 목록 바꾸기
 
-`configs/evaluation.yaml`의 `evaluation.dataset_path`에서 사용할 실행용 평가셋 파일을 선택합니다. 경로는 저장소 루트를 기준으로 합니다. 예를 들어 5문항 평가셋을 쓰려면 다음처럼 지정합니다.
+`configs/evaluation.yaml`의 `evaluation.dataset_path`에서 사용할 실행용 평가셋 파일을 선택합니다. 경로는 저장소 루트를 기준으로 하며, 현재 기본 설정은 다음과 같습니다.
 
 ```yaml
 evaluation:
-  dataset_path: data/raw/evaluation/eval_5_questions.jsonl
+  dataset_path: data/raw/evaluation/answer_review_final.jsonl
   output_dir: outputs
 ```
 
@@ -51,7 +51,7 @@ evaluation:
   output_dir: outputs
 ```
 
-평가셋만 바꾸지 말고 **같은 파일의 `data.selected_files`도 그 질문들이 참조하는 문서 목록에 맞춰 확인**합니다. 현재 설정의 문서 10개는 43문항 검수본을 기준으로 지정됐으므로, 5문항을 실행하려면 5문항의 정답 문서가 포함되도록 변경해야 합니다. 문서 이름은 원본 ZIP 안의 파일명과 맞아야 합니다.
+평가셋만 바꾸지 말고 **같은 파일의 `data.selected_files`도 그 질문들이 참조하는 문서 목록에 맞춰 확인**합니다. 현재 설정의 문서 10개는 43문항 평가셋을 기준으로 지정됐으므로, 다른 평가셋을 실행할 때는 해당 문항의 정답 문서가 포함되도록 변경해야 합니다. 문서 이름은 원본 ZIP 안의 파일명과 맞아야 합니다.
 
 실행 전에는 아래 항목을 확인합니다.
 
@@ -68,7 +68,7 @@ evaluation:
    mkdir -p data/raw/evaluation
    ```
 
-   `configs/evaluation.yaml`의 `evaluation.dataset_path`를 열어 실제 파일명과 맞춥니다. `eval_5_questions.jsonl`을 지정했다면 `data/raw/evaluation/eval_5_questions.jsonl`이 있어야 합니다. 43문항 검수본은 실행 형식과 답안 기준이 확정된 뒤 사용합니다.
+   `configs/evaluation.yaml`의 `evaluation.dataset_path`를 열어 실제 파일명과 맞춥니다. 기본 설정을 사용한다면 `data/raw/evaluation/answer_review_final.jsonl`이 있어야 합니다. 평가셋의 실행 형식과 답안 기준은 팀에서 확인한 것을 사용합니다.
 
 2. 원본 ZIP이 `data/raw/files.zip`에 있고, `.env`에 `OPENAI_API_KEY`가 있는지 확인합니다. 아래 명령은 파일의 존재만 출력합니다. 키 값은 출력하지 않습니다.
 
@@ -100,7 +100,7 @@ uv run python -m bid_mate.evaluation.run
 - 인덱스는 베이스라인과 같은 규칙으로 만들거나 다시 씁니다. 대상 문서가 달라 처음 한 번은 평가용 인덱스를 새로 만듭니다.
 - 문항마다 CLI와 같은 검색·생성 흐름(`bid_mate.pipeline.answer_question`)으로 답변을 만듭니다.
 - 기존 평가 결과에서 완료된 문항을 재사용하려면 `--resume 결과파일경로`를 지정합니다. 동일한 평가셋과 설정에서 사용합니다.
-- `configs/baseline.yaml`의 `logging.save_results`가 `true`일 때 결과를 `outputs/runs/날짜/run_01.jsonl` 형태의 한 파일에 문항별로 저장합니다. 같은 날 다시 실행하면 순번이 늘어납니다. 기본값 `false`에서는 화면에만 표시합니다. 결과 기본 폴더는 `evaluation.output_dir`에서 바꿀 수 있습니다.
+- 평가 실행은 최종 적용된 `logging.save_results`가 `true`일 때 결과를 `outputs/runs/날짜/run_01.jsonl` 형태의 한 파일에 문항별로 저장합니다. 같은 날 다시 실행하면 순번이 늘어납니다. `evaluation.yaml`에 설정이 있으면 그 값이 우선이고, 없으면 `baseline.yaml`을 따릅니다. `false`이면 이번 실행 결과는 화면에만 표시합니다. 결과 기본 폴더는 `evaluation.output_dir`에서 바꿀 수 있습니다.
 - 저장되는 결과에는 질문·모범 답안·생성 답변·검색 청크와 출처, 설정, 소요 시간, 토큰 사용량, 평가셋 파일명과 해시가 포함됩니다. 오류가 발생한 문항은 실패 상태와 오류 유형을 기록한 뒤 실행을 중단합니다. 이전 결과를 `--resume`으로 재사용하면 해당 행의 기록 형식은 원본 그대로 유지됩니다.
 - 실행 시 문서 텍스트가 OpenAI API로 전송되며 비용이 발생합니다.
 
@@ -120,9 +120,10 @@ uv run python -m bid_mate.evaluation.run
 Faithfulness는 채점에 남은 주장 중 검색 근거로 뒷받침된 비율입니다. 답변 보류는
 공통 Abstention 분류와 함께 판단하고, 제공된 근거의 한계만 설명하는 문장은 제외합니다.
 부분 답변이나 보류 응답에도 확인 가능한 사실 주장이 있으면 채점합니다.
-`baseline_Faithfulness_진단_*.json`에서 원래 주장, 제외한 주장, RAGAS의 주장별 판정과
-근거 설명, 입력 출처 목록을 확인할 수 있습니다. 정상 0점은 성적표의 유효 문항 수에
-포함되며, 채점 실패와 제외는 별도 상태·사유로 저장합니다.
+평가 노트북의 `faithfulness_detail`에서 원래 주장, 제외한 주장, RAGAS의 주장별 판정과
+근거 설명, 입력 출처 목록을 확인할 수 있습니다. 저장을 켜면 이 진단은 문항별 JSONL
+결과에 포함됩니다. 정상 0점은 성적표의 유효 문항 수에 포함되며, 채점 실패와 제외는
+별도 상태·사유로 기록합니다.
 
 `outputs/runs/`(평가 결과, 실행 기록)은 `.gitignore`로 Git에서 제외됩니다. 이전에 이미 추적된 파일은 별도 확인이 필요합니다.
 
@@ -144,9 +145,10 @@ uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
 - `evidence_recall`: 정답 근거 문장 중 검색된 청크(상위 K개)에 들어 있는 문장의 비율
 - `evidence_hit`: 정답 근거 문장이 하나라도 검색됐는지 여부
 - `evidence_mrr`: 정답 근거 문장이 처음 들어 있는 청크 순위의 역수 (없으면 0)
-- `key_field_match`: 답변에 핵심 값 문자열이 모두 포함됐는지 여부
+- `key_field_match`: 핵심 값과 항목·조건의 대응을 포함한 전체 일치 여부. 판정이 모호하면 `None`
+- `key_field_recall`: 전체 핵심 값 중 답변에서 확인된 값의 비율. 핵심 값이 없으면 `None`
 - `expected_behavior`: 문항에서 챗봇이 해야 할 행동(`답변`/`거절`). 검수본의 `답변 불가`는 `거절`, `답변 가능`·`부분 답변 가능`·`확인 필요`는 `답변`
-- `actual_behavior`: 생성 답변이 거절 문구(`score.py`의 `REFUSAL_PREFIXES`)로 시작하면 `거절`, 아니면 `답변`
+- `actual_behavior`: 생성 답변을 `답변`, `부분 답변`, `거절` 등으로 분류한 결과. 자동 판정이므로 사람의 확인이 필요
 - `None`: 해당 지표의 채점 대상이 아님
 - `skipped`: 평가를 실행하지 않은 문항
 
@@ -163,11 +165,36 @@ uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
 - `balanced_accuracy`: 두 비율의 평균. 한쪽 문항이 없으면 `None`
 - 거절해야 하는 문항이 적으면 비율이 크게 흔들리므로 맞힌 수와 문항 수를 함께 봅니다.
 
+## 저장된 결과를 노트북에서 평가·시각화하기
+
+평가 실행 결과 JSONL과 실행에 사용한 평가셋 JSONL이 필요합니다. 이 노트북은 파싱·인덱스 생성·답변 생성을 다시 실행하지 않습니다. `save_results: false`로 실행했다면 이번 실행의 결과 파일이 없으므로, 저장된 다른 결과를 선택하거나 저장을 켜고 평가를 다시 실행해야 합니다.
+
+1. VS Code에서 `notebooks/03_experiments/01_evaluation_baseline.ipynb`를 열고 프로젝트 `.venv` 커널을 선택합니다. 환경 준비는 [노트북 실행 환경](notebook_environment_guide.md)을 참고합니다.
+2. `configs/evaluation.yaml`의 `evaluation.dataset_path`가 **결과를 생성할 때 사용한 평가셋**을 가리키는지 확인합니다. 문항 ID와 질문은 코드에서 확인하지만, 평가셋 전체 내용의 동일성은 자동으로 보장하지 않으므로 저장된 평가셋 해시도 직접 대조합니다.
+3. 첫 코드 셀의 `RESULT_PATH`를 평가 실행 시 출력된 실제 JSONL 경로로 바꿉니다. 다음은 경로를 지정하는 예시입니다.
+
+   ```python
+   RESULT_PATH = ROOT / "outputs/runs/2026-12-24/run_01.jsonl"
+   ```
+
+   날짜와 파일명은 각자 실행 결과에 맞게 바꿉니다. 경로 확인 출력에서 평가셋과 실행 결과가 모두 `있음: True`인지 확인합니다.
+4. `RUN_RAGAS = False`, `SAVE_SCORES = False`를 확인하고 셀을 위에서부터 실행합니다. 기본 채점은 API를 호출하지 않습니다. 문항별 점수와 성적표, 그래프가 표시됩니다.
+5. 필요할 때만 `RUN_RAGAS = True`로 바꾸고 해당 셀을 실행합니다. RAGAS 채점은 API 호출과 비용이 발생합니다. 채점 모델은 답변 모델과 별도인 `evaluation.judge_model`로 지정합니다. 누락된 모범 답안·검색 청크는 일부 지표를 계산할 수 없으며 결과에 원문이 포함될 수 있으므로 외부 전송 범위를 확인합니다.
+   - 중간 결과를 문항별로 보관하려면 `SAVE_RAGAS_PROGRESS = True`로 바꾸고 `RAGAS_PROGRESS_PATH`에 아직 없는 JSONL 파일 경로를 지정합니다. 각 문항의 점수와 진단이 완료될 때마다 기록합니다. 기존 파일은 덮어쓰지 않으며, 중간 파일을 이용한 자동 재시작 기능은 제공하지 않습니다.
+   - 최신 평가 모듈이 반환하는 사실 정확도·충실도 점수와 문항별 실패·제외 사유, 주장·판정 진단을 결과에 함께 담습니다.
+6. 채점 결과를 JSONL로 남기려면 `SAVE_SCORES = True`로 바꾸고 `SCORE_PATH`에 원하는 경로를 지정합니다. 기존 파일은 덮어쓰지 않으므로 다른 이름을 지정해야 합니다. CSV 파일은 만들지 않습니다.
+
+`None` 또는 빈칸은 점수가 0이라는 뜻이 아니라 해당 문항을 채점할 수 없거나 채점 대상이 아니라는 뜻입니다. 실패·미실시 문항도 0점으로 처리하지 않습니다. 표의 `채점 문항 수`를 평균과 함께 확인하세요.
+
+**한글 그래프:** 환경 설정 셀에서 설치된 한글 글꼴을 찾아 이름을 출력합니다. 글꼴을 찾지 못한다면 운영체제에 나눔고딕 또는 Noto Sans CJK KR 등 한글 글꼴을 설치하고 노트북 커널을 재시작한 뒤 다시 실행합니다. 설치 여부와 글꼴 이름은 환경마다 다릅니다.
+
+**모듈을 찾지 못할 때:** 편집한 Python 모듈이 이전 버전으로 남아 있을 수 있습니다. 프로젝트 `.venv` 커널과 브랜치를 확인하고, 커널을 재시작해 첫 셀부터 실행합니다.
+
 ## 오류 대응
 
 | 출력 | 해결 |
 | --- | --- |
-| `FileNotFoundError: 평가셋을 찾을 수 없습니다: ...` | `data/raw/evaluation/eval_43_questions.jsonl` 위치, 또는 `evaluation.dataset_path` 확인 |
+| `FileNotFoundError: 평가셋을 찾을 수 없습니다: ...` | 기본 파일 `data/raw/evaluation/answer_review_final.jsonl` 또는 현재 `evaluation.dataset_path`에 지정한 경로 확인 |
 | `ValueError: 설정에 evaluation.dataset_path가 없습니다.` | `configs/evaluation.yaml`의 `evaluation` 섹션 확인 |
 | `KeyError: 'question_id'` | 검수 원본과 실행용 평가셋의 필드 형식을 비교하고 변환 기준을 담당자와 확인 |
 | ZIP·API 키·설정값 오류 | [베이스라인 사용 가이드 E. 오류 대응](baseline_guide.md#e-오류-대응) 참고 |
@@ -175,11 +202,8 @@ uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
 ## 현재 제한 사항
 
 - 후속 질문은 평가 실행 중 직전 질문과 생성 답변을 전달합니다. CLI는 단일 질문 방식으로 실행합니다.
-- 노트북 성적표의 **후속 턴 Factual Correctness 평균**은 `turn`이 가리키는 선행 문항이
-  앞에 있는 후속 턴 중 유효한 사실 정확도 점수의 평균입니다. 정상 0점은 포함하고
-  채점 실패·제외·결측은 제외합니다. 성적표에 유효 문항 수가 표시됩니다.
-  이 지표는 후속 답변의 사실 정확도를 측정하며 대화 맥락 이해를 독립적으로 판정하지 않습니다.
-- 거절 여부는 답변 첫머리의 거절 문구로만 판정합니다. 생성 프롬프트의 거절 문구를 바꾸면 `REFUSAL_PREFIXES`도 함께 바꿔야 하며, 문구 없이 돌려 말한 거절은 `답변`으로 셉니다.
+- 노트북은 연결된 첫 질문과 후속 질문의 평가 지표를 비교합니다. 사실 정확도 점수만으로 대화 맥락 이해를 독립적으로 판정할 수는 없습니다.
+- 답변·부분 답변·거절은 정해진 표현과 규칙으로 분류하므로, 실제 의미와 다르게 판단될 수 있습니다. 중요한 결과는 사람이 확인합니다.
 - 근거 문장이 청크 경계에서 잘리면 찾지 못한 것으로 셉니다. 청크가 작을수록 불리할 수 있습니다.
 - 핵심 값은 문자열로 비교하므로 같은 금액이라도 표현이 다르면 불일치할 수 있습니다.
-- 기존 평가 노트북의 RAGAS 지표와 MRR은 아직 연결하지 않았습니다.
+- 평가 노트북의 RAGAS와 문서 MRR은 저장된 결과를 대상으로 사용합니다. RAGAS는 선택적 API 호출이며 문서 MRR에는 검색 문서의 순위 정보가 필요합니다. 근거 MRR과 문서 MRR은 서로 다른 지표입니다.

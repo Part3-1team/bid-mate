@@ -23,6 +23,8 @@ evaluation:
   # 저장소 루트 기준 경로입니다. 평가셋은 커밋하지 않습니다(data/는 Git 제외).
   dataset_path: data/raw/evaluation/answer_review_final.jsonl
   output_dir: outputs
+  # 답변 모델과 별도로 고정해 실험 간 채점 기준을 유지합니다.
+  judge_model: gpt-6-luna
 
 logging:
   save_results: true

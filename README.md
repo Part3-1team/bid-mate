@@ -99,14 +99,14 @@ uv run python app/cli.py
 ## 평가 실행
 
 `configs/evaluation.yaml`은 `configs/baseline.yaml`을 상속하므로 RAG 설정이 같고, 대상 문서만 평가 문항의 근거 문서로 다릅니다.
-기본 평가셋은 `data/raw/evaluation/answer_review_final.jsonl`(검수본 43문항)입니다.
+평가셋 JSONL은 `configs/evaluation.yaml`의 `evaluation.dataset_path`에 지정한 위치에 둡니다. 현재 기본 경로는 `data/raw/evaluation/answer_review_final.jsonl`입니다.
 
 ```bash
-# 평가 실행 (API 비용 발생) → outputs/evaluation_날짜_시간.jsonl 저장
+# 평가 실행 (API 비용 발생). 저장 설정이 true이면 결과 경로가 출력됩니다.
 uv run python -m bid_mate.evaluation.run
 
 # 기본 채점 (API 호출 없음)
-uv run python -m bid_mate.evaluation.score outputs/evaluation_날짜_시간.jsonl
+uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
 ```
 
 자세한 내용은 [평가 실행 안내](docs/evaluation_guide.md)를 봅니다.
@@ -131,16 +131,12 @@ uv run python -m bid_mate.evaluation.score outputs/evaluation_날짜_시간.json
 
 ### 평가 노트북 (`notebooks/03_experiments/01_evaluation_baseline.ipynb`)
 
-baseline RAG를 평가셋으로 채점하는 노트북입니다. Retrieval 지표(Recall@K, MRR)와
-글자 비교 지표(Key-field EM, Abstention)는 직접 계산하고, LLM 채점 지표는 `ragas`로 계산합니다.
+저장된 실행 결과 JSONL과 평가셋 JSONL을 읽어 모듈로 기본 채점하고 결과를 시각화합니다. 결과를 새로 생성하려면 먼저 평가 실행 모듈을 사용합니다.
 
-- `ragas`는 `0.4.4`로 고정합니다. 0.4부터 `ragas.metrics.collections`의 새 API를 쓰며,
-  노트북은 `FactualCorrectness`, `Faithfulness`와 `ragas.llms.llm_factory`를 사용합니다.
-  버전을 바꿀 때는 `pyproject.toml`과 노트북의 Colab 설치 셀을 함께 갱신합니다.
-- Colab: 첫 설치 셀을 실행합니다. 로컬: `uv sync --locked`로 같은 버전이 설치됩니다.
-  다만 현재 노트북은 Google Drive 경로와 Colab 비밀값(`google.colab`)을 사용하므로 Colab에서 실행합니다.
-- 기본 평가셋은 `data/raw/evaluation/answer_review_final.jsonl`입니다. `EVAL_SET`을 `"5문항"`으로 바꾸면 같은 폴더의 `평가셋_5문항.csv`를 읽습니다. 평가셋은 팀 Google Drive에서 받아 로컬에 둡니다.
-- LLM 채점은 OpenAI API 비용이 발생합니다.
+- 팀 기본 환경은 로컬이며, 프로젝트 `.venv` 커널을 선택합니다. Colab 전체 실행은 별도 검증이 필요합니다.
+- 기본 채점은 API 없이 실행합니다. 선택적인 RAGAS 채점은 API 비용이 발생합니다.
+- `ragas`는 `0.4.4`로 고정하며, 선택적으로 `FactualCorrectness`와 `Faithfulness` 지표를 사용합니다.
+- 결과 저장은 JSONL을 사용하며, 노트북 셀의 `RESULT_PATH`를 실제 결과 경로로 변경합니다. 자세한 순서는 [평가 실행 안내](docs/evaluation_guide.md#저장된-결과를-노트북에서-평가시각화하기)를 참고합니다.
 
 ### 데이터 처리 및 공통 기능
 
