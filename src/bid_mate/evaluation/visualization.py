@@ -143,6 +143,31 @@ def plot_summary(frame: pd.DataFrame) -> None:
     plt.show()
 
 
+def plot_subset_summary(frame: pd.DataFrame) -> None:
+    """평가셋 묶음(subset)별과 전체의 지표 평균을 나란히 표시합니다.
+
+    범례의 문항 수는 묶음에 속한 전체 문항 수입니다.
+    채점된 문항이 없는 묶음은 막대를 그리지 않습니다.
+    """
+    if len(group_by_subset(frame.to_dict("records"))) == 1:
+        print("subset이 있는 문항이 없어 묶음별 그래프를 생략합니다.")
+        return
+    means = make_subset_report(frame).xs("평균", axis=1, level=1).dropna(how="all")
+    if means.empty:
+        print("묶음별로 채점된 지표가 없습니다.")
+        return
+    # barh는 아래부터 그리므로 뒤집어 성적표와 같은 순서로 보이게 합니다.
+    ax = means.plot.barh(figsize=(10, max(4, len(means) * 0.8)), width=0.8)
+    ax.invert_yaxis()
+    ax.set_xlim(0, 1)
+    ax.set_xlabel("평균")
+    ax.set_ylabel("지표")
+    ax.set_title("묶음별 평가 지표 평균")
+    ax.legend(title="묶음", loc="upper left", bbox_to_anchor=(1.01, 1))
+    plt.tight_layout()
+    plt.show()
+
+
 def plot_types_and_latency(frame: pd.DataFrame) -> None:
     """질문 유형별 지표와 응답 시간 분포를 표시합니다."""
     types = frame[frame["question_type"].fillna("") != ""]
