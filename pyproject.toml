@@ -20,6 +20,7 @@ dependencies = [
     "pypdf==7.3.1",
     "python-dotenv>=1.2.4",
     "pyyaml>=6.0.5",
+    "ragas==0.4.4",
     "requests>=2.34.2",
     "rhwp-python>=0.8.1",
     "scikit-learn>=1.10.0",
@@ -28,6 +29,10 @@ dependencies = [
     "tqdm>=4.70.1",
     "wandb>=0.31.3",
 ]
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
