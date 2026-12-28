@@ -184,3 +184,23 @@ uvx prek run --all-files
 ```
 
 CI(`.github/workflows/ci.yml`)에서도 Ruff와 Gitleaks를 다시 검사하므로, 로컬 hook을 건너뛰어도 PR에서 확인됩니다.
+
+## 생성 설정과 프롬프트
+
+`configs/baseline.yaml`의 `generation`에서 모델, 프롬프트 버전과 생성 옵션을
+설정합니다. 기본 `prompt: v1`은 `configs/prompts/v1.yaml`의 `system`, `human`
+메시지를 읽으며 기존 Baseline v1의 문구와 줄바꿈을 유지합니다. 옵션은 YAML에
+설정된 값만 전달하며, 프롬프트 설정을 생략하면 v1을 사용합니다.
+
+프롬프트 실험은 `configs/prompts/v2.yaml`처럼 새 파일을 만들고 설정의
+`generation.prompt`를 `v2`로 바꿉니다. `system`은 변수 없이, `human`은
+`{context}`, `{question}`을 사용해야 합니다. `evaluation.yaml`은 별도 설정이
+없으면 baseline의 생성 설정을 상속합니다. 실험 결과를 비교할 때는 모델과
+옵션뿐 아니라 프롬프트 파일의 버전과 내용을 함께 기록합니다.
+
+`gpt-6-luna`에서 `reasoning_effort`가 `none`이 아니면 `temperature`와
+`top_p`를 지정할 수 없습니다. baseline을 상속하는 설정에서 이 옵션을 없앨 때는
+`temperature: null`처럼 명시합니다. `max_tokens`와 `max_completion_tokens`는
+같은 출력 길이 설정이므로 동시에 지정할 수 없습니다. 기준 설정은 기존과 같이
+`max_tokens: 4096`을 유지합니다. 자세한 옵션과 제한은
+[생성 설정 및 프롬프트 안내](docs/generation_config.md)를 참고하세요.

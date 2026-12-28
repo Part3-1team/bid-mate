@@ -20,6 +20,7 @@ retrieval:
 generation:
   provider: openai
   model: gpt-6-luna
+  prompt: v1  # configs/prompts/v1.yaml
   reasoning_effort: none
   temperature: 0
   seed: 42
