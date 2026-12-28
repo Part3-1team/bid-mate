@@ -11,6 +11,17 @@ DEFAULT_CONFIG = ROOT / "configs" / "baseline.yaml"
 REQUIRED_SECTIONS = ("data", "chunking", "embedding", "retrieval", "generation")
 
 
+def should_save_results(config: dict[str, Any]) -> bool:
+    """실행 결과 저장 설정을 확인하고, 없으면 저장하지 않습니다."""
+    logging = config.get("logging", {})
+    if not isinstance(logging, dict):
+        raise ValueError("logging은 설정 항목이어야 합니다.")  # noqa: TRY004
+    save_results = logging.get("save_results", False)
+    if not isinstance(save_results, bool):
+        raise ValueError("logging.save_results는 true 또는 false여야 합니다.")  # noqa: TRY004
+    return save_results
+
+
 def load_config(path: Path = DEFAULT_CONFIG) -> dict[str, Any]:
     """설정을 읽어 반환합니다. .env의 환경변수도 함께 불러옵니다.
 
@@ -32,6 +43,8 @@ def load_config(path: Path = DEFAULT_CONFIG) -> dict[str, Any]:
     top_k = config["retrieval"].get("top_k")
     if not isinstance(top_k, int) or isinstance(top_k, bool) or top_k < 1:
         raise ValueError("retrieval.top_k는 1 이상의 정수여야 합니다.")
+
+    should_save_results(config)
 
     # 상대 경로는 저장소 루트 기준으로 바꿉니다.
     config["data"]["zip_path"] = _resolve(config["data"]["zip_path"])

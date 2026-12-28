@@ -1,15 +1,15 @@
 """베이스라인으로 평가 문항을 실행하고 결과를 저장합니다."""
 
 import argparse
-import json
+import hashlib
 import re
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from bid_mate.config import ROOT, load_config
-from bid_mate.evaluation.dataset import load_dataset
+from bid_mate.config import ROOT, load_config, should_save_results
+from bid_mate.evaluation.dataset import load_dataset, prepare_evaluation_rows
 from bid_mate.pipeline import answer_question, prepare_index
+from bid_mate.run_records import append_record, create_run_file
 
 EVALUATION_CONFIG = ROOT / "configs" / "evaluation.yaml"
 
@@ -39,68 +39,104 @@ def main(argv: list[str] | None = None) -> None:
         if result["status"] == "completed"
     }
     config = load_evaluation_config()
+    save_results = should_save_results(config)
     evaluation = config["evaluation"]
     dataset_path = evaluation["dataset_path"]
     if not dataset_path.is_file():
         raise FileNotFoundError(f"평가셋을 찾을 수 없습니다: {dataset_path}")
 
-    rows = load_dataset(dataset_path)
+    rows = prepare_evaluation_rows(load_dataset(dataset_path))
+    """평가셋 원본 함수 사용 가능하도록 내용 변경"""
+    dataset_sha256 = hashlib.sha256(dataset_path.read_bytes()).hexdigest()
     print("설정 파일:", config["config_file"])
     print("평가셋:", dataset_path)
     store = prepare_index(config)
-    results = []
+    run_path = (
+        create_run_file(evaluation["output_dir"] / "runs") if save_results else None
+    )
+    if run_path:
+        print("결과 저장:", run_path)
 
     for item in rows:
         question_id = item["question_id"]
         question = item["question"]
 
         if question_id in completed:
-            results.append(completed[question_id])
+            if run_path:
+                append_record(run_path, completed[question_id])
             continue
 
-        previous = re.search(r"\(([^)]+)\)", item["turn"])
-        if previous:
-            prior_id = previous.group(1)
-            prior = completed.get(prior_id)
-            if prior is None:
-                raise ValueError(f"이전 대화 결과가 없습니다: {prior_id}")
+        try:
+            previous = re.search(r"\(([^)]+)\)", item["turn"])
+            history = None
+            if previous:
+                prior_id = previous.group(1)
+                prior = completed.get(prior_id)
+                if prior is None:
+                    raise ValueError(f"이전 대화 결과가 없습니다: {prior_id}")
+                history = (prior["question"], prior["response"])
             answer = answer_question(
                 question,
                 store,
                 config,
-                history=(prior["question"], prior["response"]),
+                history=history,
+                include_details=save_results,
+                record=False,
             )
-        else:
-            answer = answer_question(question, store, config)
+        except Exception as error:
+            if run_path:
+                append_record(
+                    run_path,
+                    {
+                        "question_id": question_id,
+                        "question": question,
+                        "status": "failed",
+                        "error_type": type(error).__name__,
+                    },
+                )
+            raise
 
-        results.append(
-            {
-                "question_id": question_id,
-                "question": question,
-                "reference": item["answer"],
-                "response": answer["answer"],
-                "sources": answer["sources"],
-                "status": "completed",
-            }
-        )
+        result = {
+            "question_id": question_id,
+            "question": question,
+            "reference": item["answer"],
+            "response": answer["answer"],
+            "sources": answer["sources"],
+            "status": "completed",
+        }
 
-        completed[question_id] = results[-1]
+        if save_results:
+            result.update(
+                {
+                    "contexts": answer["contexts"],
+                    "ranked_sources": answer["ranked_sources"],
+                    "latency": answer["latency"],
+                    "generation_seconds": answer["seconds"],
+                    "usage": answer["usage"],
+                    "settings": {
+                        name: config[name]
+                        for name in ("chunking", "embedding", "retrieval", "generation")
+                    },
+                    "selected_files": config["data"].get("selected_files") or [],
+                    "config_file": config["config_file"],
+                    "dataset": {"name": dataset_path.name, "sha256": dataset_sha256},
+                }
+            )
+
+        completed[question_id] = result
+        if run_path:
+            append_record(run_path, result)
 
         print(f"\n[{question_id}] {question}")
         print("모범 답안:", item["answer"])
         print("생성 답변:", answer["answer"])
         print("검색된 출처:", *answer["sources"], sep="\n")
 
-    output_dir = evaluation["output_dir"]
-    output_dir.mkdir(parents=True, exist_ok=True)
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-    output_path = output_dir / f"evaluation_{timestamp}.jsonl"
+    if not save_results:
+        print("\n실행 결과를 저장하지 않았습니다.")
+        return
 
-    with output_path.open("x", encoding="utf-8") as file:
-        for result in results:
-            file.write(json.dumps(result, ensure_ascii=False) + "\n")
-
-    print("\n결과 저장:", output_path)
+    print("\n결과 저장:", run_path)
 
 
 if __name__ == "__main__":
