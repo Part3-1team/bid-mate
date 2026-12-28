@@ -10,7 +10,7 @@ import pandas as pd
 import seaborn as sns
 from matplotlib import font_manager
 
-from bid_mate.evaluation.score import summarize_abstention
+from bid_mate.evaluation.score import group_by_subset, summarize_abstention
 
 METRICS = (
     "source_recall",
@@ -65,6 +65,32 @@ def make_report(frame: pd.DataFrame) -> pd.DataFrame:
             "채점 문항 수": [frame[name].count() for name in METRICS],
         }
     )
+
+
+def make_subset_report(frame: pd.DataFrame) -> pd.DataFrame:
+    """평가셋 묶음(subset)별과 전체의 지표 평균·채점 문항 수를 나란히 반환합니다.
+
+    열 이름의 문항 수는 묶음에 속한 전체 문항 수이고, 채점 문항 수는 지표마다 다릅니다.
+    subset이 없는 평가셋은 전체 열만 나옵니다.
+    """
+    groups = group_by_subset(frame.to_dict("records"))
+    return pd.concat(
+        {
+            f"{name} ({len(rows)}문항)": make_report(
+                pd.DataFrame(rows, columns=frame.columns)
+            ).set_index("지표")
+            for name, rows in groups.items()
+        },
+        axis=1,
+    )
+
+
+def subset_abstention_summary(rows: list[dict[str, Any]]) -> dict[str, dict]:
+    """답변·거절 집계를 평가셋 묶음(subset)별과 전체로 반환합니다."""
+    return {
+        name: summarize_abstention(group)
+        for name, group in group_by_subset(rows).items()
+    }
 
 
 def _replace_nan(value: Any) -> Any:

@@ -125,3 +125,47 @@ def test_ragas_uses_latest_diagnostics_and_saves_progress(tmp_path, monkeypatch)
     assert json.loads(path.read_text(encoding="utf-8"))["judge_model"] == "judge-model"
     with pytest.raises(FileExistsError):
         asyncio.run(score_with_ragas(rows, "judge-model", progress_path=path))
+
+
+def test_subset_report_splits_existing_added_and_total(dataset):
+    from bid_mate.evaluation.visualization import (
+        make_subset_report,
+        subset_abstention_summary,
+    )
+
+    added = {**dataset[0], "question_id": "Q2", "subset": "v2_added"}
+    dataset[0]["subset"] = "v1"
+    results = [
+        {
+            "question_id": "Q1",
+            "status": "completed",
+            "response": "금액은 1,000원이고 부가세 포함입니다.",
+            "sources": ["first.pdf, PDF 뷰어 1쪽", "second.hwp, 2쪽"],
+        },
+        {"question_id": "Q2", "status": "failed"},
+    ]
+    rows = evaluate_records([dataset[0], added], results)
+    assert [row["subset"] for row in rows] == ["v1", "v2_added"]
+
+    report = make_subset_report(results_frame(rows))
+    assert list(report.columns.get_level_values(0).unique()) == [
+        "v1 (1문항)",
+        "v2_added (1문항)",
+        "전체 (2문항)",
+    ]
+    assert report.loc["source_recall", ("v1 (1문항)", "평균")] == 1.0
+    assert report.loc["source_recall", ("v2_added (1문항)", "채점 문항 수")] == 0
+    assert report.loc["source_recall", ("전체 (2문항)", "채점 문항 수")] == 1
+
+    summary = subset_abstention_summary(rows)
+    assert list(summary) == ["v1", "v2_added", "전체"]
+    assert summary["v1"]["answerable_correct"] == 1
+    assert summary["v2_added"]["answerable_total"] == 0
+
+
+def test_subset_report_without_subset_shows_total_only(dataset):
+    from bid_mate.evaluation.visualization import make_subset_report
+
+    rows = evaluate_records(dataset, [{"question_id": "Q1", "status": "failed"}])
+    report = make_subset_report(results_frame(rows))
+    assert list(report.columns.get_level_values(0).unique()) == ["전체 (1문항)"]
