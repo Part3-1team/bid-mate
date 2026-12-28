@@ -1,4 +1,5 @@
 """15차 EDA PDF 파서. 설정은 configs/pdf_eda15.yaml에서 읽는다."""
+
 import base64
 import ctypes as recall_pdf_ctypes
 import io
@@ -23,7 +24,9 @@ import yaml
 
 ROOT15 = Path(__file__).resolve().parents[3]
 PARSER_NAME = "kordoc+pypdfium2+ocr+vector"
-SETTINGS = yaml.safe_load((ROOT15 / "configs/pdf_eda15.yaml").read_text(encoding="utf-8"))["pdf_eda15"]
+SETTINGS = yaml.safe_load(
+    (ROOT15 / "configs/pdf_eda15.yaml").read_text(encoding="utf-8")
+)["pdf_eda15"]
 V15_DPI = SETTINGS["dpi"]
 V15_MAX_PIXELS = SETTINGS["max_pixels"]
 V15_CONFIDENCE = SETTINGS["ocr_confidence"]
@@ -34,7 +37,10 @@ V15_MIN_TEXT = SETTINGS["min_text"]
 V15_OCR_PROVIDER = SETTINGS["ocr_provider"]
 V15_NODE = shutil.which("node")
 if not V15_NODE:
-    versions = sorted((Path.home() / ".nvm/versions/node").glob("v*/bin/node"), key=lambda p: tuple(map(int,re.findall(r"\d+",p.parents[1].name))))
+    versions = sorted(
+        (Path.home() / ".nvm/versions/node").glob("v*/bin/node"),
+        key=lambda p: tuple(map(int, re.findall(r"\d+", p.parents[1].name))),
+    )
     V15_NODE = str(versions[-1]) if versions else None
 
 
@@ -57,6 +63,7 @@ def recall_pdf_merge_pdf_lines(segments, tolerance=1.1, gap=4.0):
             (coordinate, start, end) for start, end in runs if end - start >= 5
         )
     return merged
+
 
 def recall_pdf_pdf_grid_lines(page):
     """원본 PDF의 페이지 벡터 경로에서 표 테두리의 수평·수직 선분을 읽는다."""
@@ -102,6 +109,7 @@ def recall_pdf_pdf_grid_lines(page):
                     vertical.extend([(left, bottom, top), (right, bottom, top)])
     return recall_pdf_merge_pdf_lines(horizontal), recall_pdf_merge_pdf_lines(vertical)
 
+
 def recall_pdf_pdf_table_grids(horizontal, vertical, tolerance=2.4):
     """교차하는 테두리를 연결해 표별 격자를 구성한다."""
     roots = list(range(len(horizontal) + len(vertical)))
@@ -131,10 +139,12 @@ def recall_pdf_pdf_table_grids(horizontal, vertical, tolerance=2.4):
         if len(hs) >= 2 and len(vs) >= 2 and (len(hs) >= 3 or len(vs) >= 3):
             yield hs, vs
 
+
 def recall_pdf_covers_pdf_line(intervals, start, end, tolerance=2.4):
     return any(
         low <= start + tolerance and high >= end - tolerance for low, high in intervals
     )
+
 
 def recall_pdf_pdf_table_cells(text_page, horizontal, vertical):
     """모든 격자 행의 셀 텍스트와 세로·가로 병합 범위를 복원한다."""
@@ -196,6 +206,7 @@ def recall_pdf_pdf_table_cells(text_page, horizontal, vertical):
             )
     return list(rows.values())
 
+
 JS15 = """
 import {parsePdf, parseImage} from 'kordoc';
 import {createInterface} from 'node:readline';
@@ -216,26 +227,43 @@ for await (const line of createInterface({input:process.stdin})) {
 }
 """
 
+
 def ocr_env15(kind):
     import sys
-    env={**os.environ, "KORDOC_OFFLINE":"1",
-         "KORDOC_ORT_PROVIDERS":V15_OCR_PROVIDER if kind=="ocr" else "cpu"}
-    if kind!="ocr" or V15_OCR_PROVIDER=="cpu":
+
+    env = {
+        **os.environ,
+        "KORDOC_OFFLINE": "1",
+        "KORDOC_ORT_PROVIDERS": V15_OCR_PROVIDER if kind == "ocr" else "cpu",
+    }
+    if kind != "ocr" or V15_OCR_PROVIDER == "cpu":
         return env
-    libs=[]
-    for base in dict.fromkeys([ROOT15/".venv", Path(sys.prefix)]):
-        for package in ("cu13","cublas","curand","cudnn","cuda_runtime","cuda_nvrtc","cufft","nvjitlink"):
-            for folder in sorted(base.glob(f"lib/python*/site-packages/nvidia/{package}/lib")):
+    libs = []
+    for base in dict.fromkeys([ROOT15 / ".venv", Path(sys.prefix)]):
+        for package in (
+            "cu13",
+            "cublas",
+            "curand",
+            "cudnn",
+            "cuda_runtime",
+            "cuda_nvrtc",
+            "cufft",
+            "nvjitlink",
+        ):
+            for folder in sorted(
+                base.glob(f"lib/python*/site-packages/nvidia/{package}/lib")
+            ):
                 if folder.is_dir():
                     libs.append(str(folder.resolve()))
-    wsl=Path("/usr/lib/wsl/lib")
+    wsl = Path("/usr/lib/wsl/lib")
     if wsl.is_dir():
         libs.append(str(wsl))
-        env["PATH"]=str(wsl)+os.pathsep+env.get("PATH","")
-    libs.extend(filter(None,env.get("LD_LIBRARY_PATH","").split(os.pathsep)))
+        env["PATH"] = str(wsl) + os.pathsep + env.get("PATH", "")
+    libs.extend(filter(None, env.get("LD_LIBRARY_PATH", "").split(os.pathsep)))
     if libs:
-        env["LD_LIBRARY_PATH"]=os.pathsep.join(dict.fromkeys(libs))
+        env["LD_LIBRARY_PATH"] = os.pathsep.join(dict.fromkeys(libs))
     return env
+
 
 class Parsing15:
     def __init__(self):
@@ -250,12 +278,21 @@ class Parsing15:
             return "자동 선택 · nvidia-smi 실행 파일 없음"
         try:
             output = subprocess.run(
-                [cmd, "--query-compute-apps=pid,used_memory", "--format=csv,noheader,nounits"],
-                capture_output=True, text=True, timeout=8, check=True,
+                [
+                    cmd,
+                    "--query-compute-apps=pid,used_memory",
+                    "--format=csv,noheader,nounits",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=8,
+                check=True,
             )
         except subprocess.CalledProcessError as err:
             detail = (err.stderr or err.stdout or "").strip().splitlines()
-            return "자동 선택 · NVIDIA 조회 실패: " + (detail[0][:160] if detail else str(err))
+            return "자동 선택 · NVIDIA 조회 실패: " + (
+                detail[0][:160] if detail else str(err)
+            )
         except (OSError, subprocess.TimeoutExpired) as err:
             return f"자동 선택 · NVIDIA 조회 실패: {err}"
         for line in output.stdout.splitlines():
@@ -308,8 +345,10 @@ class Parsing15:
         for kind in list(self.active):
             self.stop(kind)
 
+
 def compact15(value):
     return "".join(unicodedata.normalize("NFC", value or "").split())
+
 
 def native15(doc, i, engine):
     with pdfium.PdfDocument.new() as one, io.BytesIO() as buf:
@@ -341,6 +380,7 @@ def native15(doc, i, engine):
             b.get("text") or "" for b in result.get("blocks") or [] if b.get("text")
         )
     return markdown, rows
+
 
 def images15(page, engine, base, file, number, events):
     width, height = page.get_size()
@@ -385,9 +425,13 @@ def images15(page, engine, base, file, number, events):
             "loaded": False,
         }
         try:
-            with closing(
-                page.render(scale=scale, crop=(x, height - b, width - r, y))
-            ) as bitmap, bitmap.to_pil() as img, io.BytesIO() as buf:
+            with (
+                closing(
+                    page.render(scale=scale, crop=(x, height - b, width - r, y))
+                ) as bitmap,
+                bitmap.to_pil() as img,
+                io.BytesIO() as buf,
+            ):
                 img.save(buf, format="PNG")
                 entry.update(called=True, loaded="ocr" not in engine.active)
                 result = engine.request("ocr", buf.getvalue())
@@ -424,6 +468,7 @@ def images15(page, engine, base, file, number, events):
             events.append(entry)
     return lines
 
+
 def ref15(page):
     horizontal, vertical = recall_pdf_pdf_grid_lines(page)
     refs = []
@@ -440,11 +485,14 @@ def ref15(page):
                     )
     return native, refs
 
+
 def row15(row):
     return tuple((c, r, k, compact15(v)) for c, r, k, v in row)
 
+
 def letters15(row):
     return "".join(compact15(c[-1]) for c in row)
+
 
 def repair15(rows, refs, base):
     prior = list(rows)
@@ -504,6 +552,7 @@ def repair15(rows, refs, base):
             fixed.append(ref)
     return fixed
 
+
 def compare15(refs, old, new):
     gold, a, b = (Counter(map(row15, x)) for x in (refs, old, new))
     prior, after = gold & a, gold & b
@@ -517,6 +566,7 @@ def compare15(refs, old, new):
         "char_gain": sum(n for r, n in gain.items() if letters15(r)),
         "char_loss": sum(n for r, n in loss.items() if letters15(r)),
     }
+
 
 def parser_version():
     package = ROOT15 / "node_modules/kordoc/package.json"
@@ -553,11 +603,16 @@ def parse_pdf(data: bytes, name: str) -> dict:
                                 candidates.append(value)
                     text = "\n\n".join([common, *dict.fromkeys(candidates)])
                     if text.strip():
-                        units.append({"location_type": "page", "location": i, "text": text})
+                        units.append(
+                            {"location_type": "page", "location": i, "text": text}
+                        )
                     else:
                         warnings.append(f"텍스트 없음: {i + 1}쪽")
-                    warnings.extend(f"{i + 1}쪽 이미지 OCR 오류: {e.get('error', '')}" for e in events if e["status"] == "error")
+                    warnings.extend(
+                        f"{i + 1}쪽 이미지 OCR 오류: {e.get('error', '')}"
+                        for e in events
+                        if e["status"] == "error"
+                    )
     finally:
         engine.close()
     return {"units": units, "images": [], "warnings": warnings}
-
