@@ -164,7 +164,6 @@ def _create_llm(generation: dict[str, Any]) -> ChatOpenAI:
         raise ValueError(f"지원하지 않는 provider: {provider}")
 
     options = _generation_options(generation)
-    
     if provider == "local":
         # vLLM 서버는 OpenAI와 같은 형식으로 요청을 받으므로 주소만 바꿉니다.
         options["base_url"] = generation["base_url"]
