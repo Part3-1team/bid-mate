@@ -111,6 +111,8 @@ uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
 
 자세한 내용은 [평가 실행 안내](docs/evaluation_guide.md)를 봅니다.
 
+GCP VM의 GPU에서 로컬 모델(임베딩 `BAAI/bge-m3`, 생성 `Qwen/Qwen3-8B`)로 실행하려면 [로컬 모델 실행 가이드](docs/local_guide.md)를 봅니다.
+
 ### RAG 및 모델 실험
 
 | 도구 | 역할 |
@@ -126,8 +128,8 @@ uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
 | `wandb` | 실험 설정, 평가 지표 및 결과 기록·비교 |
 | `ragas` | LLM으로 답변을 채점하는 평가 지표(Faithfulness, Factual Correctness) 계산 |
 
-`langchain-huggingface`로 로컬 임베딩 모델을 실행하려면 별도 실행 패키지가
-필요할 수 있습니다. `sentence-transformers`는 현재 의존성에 포함하지 않았습니다.
+로컬 임베딩 모델을 실행하는 `sentence-transformers`는 선택 설치 그룹 `local`에 있습니다.
+GPU가 있는 VM에서만 `uv sync --locked --group local`로 설치합니다.
 
 ### 평가 노트북 (`notebooks/03_experiments/01_evaluation_baseline.ipynb`)
 
