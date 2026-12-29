@@ -36,6 +36,11 @@ PARTIAL_SCOPE = re.compile(
 ANSWER_BLOCK = re.compile(r"^(?:[-+]\s+|\d+[.)]\s+)")
 TABLE_SEPARATOR = re.compile(r"\|[|:\-\s]+\|")
 
+# 평가셋 문항을 묶는 필드입니다. 예: 기존 문항 "v1", 추가 문항 "v2_added".
+SUBSET_FIELD = "subset"
+ALL_SUBSETS = "전체"
+UNASSIGNED_SUBSET = "미지정"
+
 # 검수본의 답변 가능 여부 → 챗봇이 해야 할 행동.
 # '부분 답변 가능'과 '확인 필요'는 문서에 있는 만큼 답해야 하므로 '답변'으로 봅니다.
 BEHAVIOR_BY_ANSWERABILITY = {
@@ -249,6 +254,28 @@ def summarize_abstention(scores: list[dict]) -> dict:
     }
 
 
+def _subset_name(value: Any) -> str | None:
+    """subset 값을 묶음 이름으로 읽습니다. 비어 있거나 글자가 아니면 None입니다."""
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
+
+
+def group_by_subset(rows: list[dict]) -> dict[str, list[dict]]:
+    """문항을 subset별로 묶고 마지막에 전체를 붙입니다.
+
+    subset이 있는 문항이 하나도 없으면 전체만 반환합니다.
+    일부 문항만 subset이 비어 있으면 '미지정'으로 묶습니다.
+    """
+    groups: dict[str, list[dict]] = {}
+    if any(_subset_name(row.get(SUBSET_FIELD)) for row in rows):
+        for row in rows:
+            name = _subset_name(row.get(SUBSET_FIELD)) or UNASSIGNED_SUBSET
+            groups.setdefault(name, []).append(row)
+    groups[ALL_SUBSETS] = list(rows)
+    return groups
+
+
 def score_result(item: dict, result: dict) -> dict:
     """한 문항의 문서 검색, 근거 검색, 핵심 값 포함 여부와 답변·거절 행동을 확인합니다."""
     if result["status"] == "skipped":
@@ -325,10 +352,17 @@ def main() -> None:
     for result in results:
         item = items_by_id[result["question_id"]]
         score = score_result(item, result)
+        if _subset_name(item.get(SUBSET_FIELD)):
+            score[SUBSET_FIELD] = item[SUBSET_FIELD]
         scores.append(score)
         print(score)
 
-    print("거절 평가:", summarize_abstention(scores))
+    groups = group_by_subset(scores)
+    if len(groups) == 1:
+        print("거절 평가:", summarize_abstention(scores))
+        return
+    for name, group in groups.items():
+        print(f"거절 평가 ({name}, {len(group)}문항):", summarize_abstention(group))
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
-from bid_mate.evaluation.score import parse_source_files, score_result
+from bid_mate.evaluation.score import SUBSET_FIELD, parse_source_files, score_result
 
 
 def _file_key(value: str) -> str:
@@ -47,6 +47,7 @@ def evaluate_records(
             "expected_behavior": item.get("expected_behavior"),
             "question_type": item.get("question_type", ""),
             "turn": item.get("turn", ""),
+            "subset": item.get(SUBSET_FIELD),
             "latency": result.get("latency"),
             "input_tokens": result.get("input_tokens", usage.get("input_tokens")),
             "output_tokens": result.get("output_tokens", usage.get("output_tokens")),

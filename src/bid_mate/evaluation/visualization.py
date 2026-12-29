@@ -10,7 +10,7 @@ import pandas as pd
 import seaborn as sns
 from matplotlib import font_manager
 
-from bid_mate.evaluation.score import summarize_abstention
+from bid_mate.evaluation.score import group_by_subset, summarize_abstention
 
 METRICS = (
     "source_recall",
@@ -67,6 +67,32 @@ def make_report(frame: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+def make_subset_report(frame: pd.DataFrame) -> pd.DataFrame:
+    """평가셋 묶음(subset)별과 전체의 지표 평균·채점 문항 수를 나란히 반환합니다.
+
+    열 이름의 문항 수는 묶음에 속한 전체 문항 수이고, 채점 문항 수는 지표마다 다릅니다.
+    subset이 없는 평가셋은 전체 열만 나옵니다.
+    """
+    groups = group_by_subset(frame.to_dict("records"))
+    return pd.concat(
+        {
+            f"{name} ({len(rows)}문항)": make_report(
+                pd.DataFrame(rows, columns=frame.columns)
+            ).set_index("지표")
+            for name, rows in groups.items()
+        },
+        axis=1,
+    )
+
+
+def subset_abstention_summary(rows: list[dict[str, Any]]) -> dict[str, dict]:
+    """답변·거절 집계를 평가셋 묶음(subset)별과 전체로 반환합니다."""
+    return {
+        name: summarize_abstention(group)
+        for name, group in group_by_subset(rows).items()
+    }
+
+
 def _replace_nan(value: Any) -> Any:
     """중첩된 결과의 NaN을 JSON의 null로 보존합니다."""
     if isinstance(value, float) and math.isnan(value):
@@ -113,6 +139,31 @@ def plot_summary(frame: pd.DataFrame) -> None:
     plt.figure(figsize=(12, max(4, len(scores) * 0.35)))
     sns.heatmap(scores, annot=True, fmt=".2f", vmin=0, vmax=1, cmap="RdYlGn")
     plt.title("문항별 평가 결과")
+    plt.tight_layout()
+    plt.show()
+
+
+def plot_subset_summary(frame: pd.DataFrame) -> None:
+    """평가셋 묶음(subset)별과 전체의 지표 평균을 나란히 표시합니다.
+
+    범례의 문항 수는 묶음에 속한 전체 문항 수입니다.
+    채점된 문항이 없는 묶음은 막대를 그리지 않습니다.
+    """
+    if len(group_by_subset(frame.to_dict("records"))) == 1:
+        print("subset이 있는 문항이 없어 묶음별 그래프를 생략합니다.")
+        return
+    means = make_subset_report(frame).xs("평균", axis=1, level=1).dropna(how="all")
+    if means.empty:
+        print("묶음별로 채점된 지표가 없습니다.")
+        return
+    # barh는 아래부터 그리므로 뒤집어 성적표와 같은 순서로 보이게 합니다.
+    ax = means.plot.barh(figsize=(10, max(4, len(means) * 0.8)), width=0.8)
+    ax.invert_yaxis()
+    ax.set_xlim(0, 1)
+    ax.set_xlabel("평균")
+    ax.set_ylabel("지표")
+    ax.set_title("묶음별 평가 지표 평균")
+    ax.legend(title="묶음", loc="upper left", bbox_to_anchor=(1.01, 1))
     plt.tight_layout()
     plt.show()
 
