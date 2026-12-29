@@ -111,7 +111,12 @@ uv run python -m bid_mate.evaluation.run
 
 # 기본 채점 (API 호출 없음)
 uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
+
+# 다른 설정 파일로 평가
+uv run python -m bid_mate.evaluation.run --config configs/experiments/v2_parsed.yaml
 ```
+
+설정에 `evaluation.retrieval_only: true`를 넣으면 답변을 만들지 않고 검색만 해서 문서·근거 지표를 채점합니다(생성 API 호출 없음). Retrieval 실험에 씁니다.
 
 자세한 내용은 [평가 실행 안내](docs/evaluation_guide.md)를 봅니다.
 

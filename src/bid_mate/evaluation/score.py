@@ -9,7 +9,7 @@ from typing import Any
 
 from bid_mate.evaluation.dataset import load_dataset, prepare_evaluation_rows
 from bid_mate.evaluation.key_fields import score_key_fields
-from bid_mate.evaluation.run import load_evaluation_config
+from bid_mate.evaluation.run import RETRIEVAL_ONLY_MODE, load_evaluation_config
 
 # 생성 프롬프트의 고정 거절 문구도 보류 신호로 인식합니다.
 REFUSAL_PREFIXES = (
@@ -302,13 +302,23 @@ def score_result(item: dict, result: dict) -> dict:
     else:
         source_recall = None
 
-    key_field_scores = score_key_fields(
-        item["key_fields"],
-        result.get("response"),
-        question_type=item.get("question_type"),
-        reference=item.get("answer"),
-        question=item.get("question"),
-    )
+    # 검색만 한 결과는 답변이 없으므로 답변 지표(핵심 값·답변/거절)를 매기지 않습니다.
+    # 0점이 아니라 None으로 두어 평균과 거절 집계에서 빠지게 합니다.
+    retrieval_only = result.get("mode") == RETRIEVAL_ONLY_MODE
+    if retrieval_only:
+        key_field_scores = {
+            "key_field_match": None,
+            "key_field_recall": None,
+            "key_field_review": [],
+        }
+    else:
+        key_field_scores = score_key_fields(
+            item["key_fields"],
+            result.get("response"),
+            question_type=item.get("question_type"),
+            reference=item.get("answer"),
+            question=item.get("question"),
+        )
 
     # 답변 불가 문항, 근거가 없는 문항, 검색 청크를 저장하지 않은 결과는 채점하지 않습니다.
     quotes = parse_evidence_quotes(item)
@@ -328,9 +338,9 @@ def score_result(item: dict, result: dict) -> dict:
         "source_recall": source_recall,
         **key_field_scores,
         "expected_behavior": get_expected_behavior(item),
-        "actual_behavior": classify_abstention(
-            result.get("response"), result["status"]
-        ),
+        "actual_behavior": None
+        if retrieval_only
+        else classify_abstention(result.get("response"), result["status"]),
         **evidence_scores,
     }
 

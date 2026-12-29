@@ -103,6 +103,29 @@ uv run python -m bid_mate.evaluation.run
 - 평가 실행은 최종 적용된 `logging.save_results`가 `true`일 때 결과를 `outputs/runs/날짜/run_01.jsonl` 형태의 한 파일에 문항별로 저장합니다. 같은 날 다시 실행하면 순번이 늘어납니다. `evaluation.yaml`에 설정이 있으면 그 값이 우선이고, 없으면 `baseline.yaml`을 따릅니다. `false`이면 이번 실행 결과는 화면에만 표시합니다. 결과 기본 폴더는 `evaluation.output_dir`에서 바꿀 수 있습니다.
 - 저장되는 결과에는 질문·모범 답안·생성 답변·검색 청크와 출처, 설정, 소요 시간, 토큰 사용량, 평가셋 파일명과 해시가 포함됩니다. 오류가 발생한 문항은 실패 상태와 오류 유형을 기록한 뒤 실행을 중단합니다. 이전 결과를 `--resume`으로 재사용하면 해당 행의 기록 형식은 원본 그대로 유지됩니다.
 - 실행 시 문서 텍스트가 OpenAI API로 전송되며 비용이 발생합니다.
+- 다른 설정 파일로 평가하려면 `--config 설정파일경로`를, 다른 평가셋을 쓰려면 `--dataset 평가셋경로`를 지정합니다.
+
+### 검색 단독 평가 (`evaluation.retrieval_only`)
+
+Retrieval 실험처럼 검색 설정만 바꿔 비교할 때는 답변을 만들지 않고 검색만 해서 채점합니다. 생성 API를 호출하지 않아 비용은 질문 임베딩(과 처음 한 번의 인덱스 생성)뿐입니다.
+
+```yaml
+# 예: configs/experiments/ret_baseline.yaml
+base: v2_parsed.yaml
+evaluation:
+  retrieval_only: true
+```
+
+```sh
+uv run python -m bid_mate.evaluation.run --config configs/experiments/ret_baseline.yaml
+```
+
+- 검색 질문은 생성 평가와 같습니다(`bid_mate.pipeline.build_search_query`). 후속 질문은 앞 질문을 이어 붙여 검색하고, 앞 답변은 쓰지 않습니다.
+- 결과에는 `mode: "retrieval_only"`, 빈 답변(`response: null`), 검색 청크(`contexts`), 출처(`sources`·`ranked_sources`), 검색 시간(`retrieval_seconds`)이 저장됩니다. 출처 이름은 생성 평가와 같은 형식이라 문서 지표가 그대로 계산됩니다.
+- 채점은 기존 채점 명령으로 합니다. 문서 지표(`source_recall`·`mrr`)와 근거 지표(`evidence_recall`·`evidence_hit`·`evidence_mrr`)만 나오고, 답변 지표(`key_field_*`, 답변·거절 판정)는 채점하지 않습니다(None).
+- 검색 청크로 채점하므로 `logging.save_results: true`가 필요합니다. `false`이면 실행 전에 오류로 알립니다.
+- `--resume`은 같은 방식(검색 단독/생성)의 결과만 이어서 쓸 수 있습니다.
+- 결과의 `evaluation_settings`에 `retrieval_only`와 채점 설정(`strip_markup`)을 남겨, 채점 조건이 같은 결과끼리 비교할 수 있게 합니다.
 
 ## 결과 보관과 공유
 

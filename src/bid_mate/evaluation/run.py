@@ -8,10 +8,12 @@ from typing import Any
 
 from bid_mate.config import ROOT, load_config, should_save_results
 from bid_mate.evaluation.dataset import load_dataset, prepare_evaluation_rows
-from bid_mate.pipeline import answer_question, prepare_index
+from bid_mate.pipeline import answer_question, prepare_index, retrieve_for_evaluation
 from bid_mate.run_records import append_record, create_run_file
 
 EVALUATION_CONFIG = ROOT / "configs" / "evaluation.yaml"
+# 결과의 mode 값입니다. 생성까지 한 결과에는 mode가 없습니다.
+RETRIEVAL_ONLY_MODE = "retrieval_only"
 
 
 def load_evaluation_config(path: Path = EVALUATION_CONFIG) -> dict[str, Any]:
@@ -26,11 +28,21 @@ def load_evaluation_config(path: Path = EVALUATION_CONFIG) -> dict[str, Any]:
     return config
 
 
+def get_retrieval_only(config: dict[str, Any]) -> bool:
+    """`evaluation.retrieval_only`를 읽습니다. 없으면 생성까지 하는 기존 평가입니다."""
+    value = config["evaluation"].get("retrieval_only", False)
+    if not isinstance(value, bool):
+        raise TypeError("evaluation.retrieval_only는 true 또는 false여야 합니다.")
+    return value
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="베이스라인 평가를 실행합니다.")
     parser.add_argument(
         "--resume", type=Path, help="완료 문항을 재사용할 기존 평가 결과"
     )
+    parser.add_argument("--config", type=Path, help="평가 설정 대신 쓸 설정 파일")
+    parser.add_argument("--dataset", type=Path, help="설정 대신 쓸 평가셋 JSONL 파일")
     args = parser.parse_args(argv)
     previous_results = load_dataset(args.resume) if args.resume else []
     completed = {
@@ -38,10 +50,25 @@ def main(argv: list[str] | None = None) -> None:
         for result in previous_results
         if result["status"] == "completed"
     }
-    config = load_evaluation_config()
+    config = (
+        load_evaluation_config(args.config) if args.config else load_evaluation_config()
+    )
     save_results = should_save_results(config)
+    retrieval_only = get_retrieval_only(config)
+    if retrieval_only and not save_results:
+        # 검색 단독 평가는 저장한 검색 청크로 채점하므로 결과 저장이 필요합니다.
+        raise ValueError(
+            "evaluation.retrieval_only는 logging.save_results: true와 함께 써야 합니다."
+        )
+    mode = RETRIEVAL_ONLY_MODE if retrieval_only else None
+    mixed = {result.get("mode") for result in completed.values()} - {mode}
+    if mixed:
+        raise ValueError(
+            "--resume 결과와 평가 방식(검색 단독/생성)이 다릅니다. "
+            "같은 방식의 결과만 이어서 실행할 수 있습니다."
+        )
     evaluation = config["evaluation"]
-    dataset_path = evaluation["dataset_path"]
+    dataset_path = args.dataset or evaluation["dataset_path"]
     if not dataset_path.is_file():
         raise FileNotFoundError(f"평가셋을 찾을 수 없습니다: {dataset_path}")
 
@@ -50,6 +77,8 @@ def main(argv: list[str] | None = None) -> None:
     dataset_sha256 = hashlib.sha256(dataset_path.read_bytes()).hexdigest()
     print("설정 파일:", config["config_file"])
     print("평가셋:", dataset_path)
+    if retrieval_only:
+        print("평가 방식: 검색 단독 (답변 생성 없음)")
     store = prepare_index(config)
     run_path = (
         create_run_file(evaluation["output_dir"] / "runs") if save_results else None
@@ -74,15 +103,21 @@ def main(argv: list[str] | None = None) -> None:
                 prior = completed.get(prior_id)
                 if prior is None:
                     raise ValueError(f"이전 대화 결과가 없습니다: {prior_id}")
-                history = (prior["question"], prior["response"])
-            answer = answer_question(
-                question,
-                store,
-                config,
-                history=history,
-                include_details=save_results,
-                record=False,
-            )
+                # 검색 단독 결과에는 답변이 없습니다. 검색 질문은 앞 질문만 씁니다.
+                history = (prior["question"], prior["response"] or "")
+            if retrieval_only:
+                answer = retrieve_for_evaluation(
+                    question, store, config, history=history
+                )
+            else:
+                answer = answer_question(
+                    question,
+                    store,
+                    config,
+                    history=history,
+                    include_details=save_results,
+                    record=False,
+                )
         except Exception as error:
             if run_path:
                 append_record(
@@ -100,19 +135,39 @@ def main(argv: list[str] | None = None) -> None:
             "question_id": question_id,
             "question": question,
             "reference": item["answer"],
-            "response": answer["answer"],
+            "response": None if retrieval_only else answer["answer"],
             "sources": answer["sources"],
             "status": "completed",
         }
+        if retrieval_only:
+            result["mode"] = RETRIEVAL_ONLY_MODE
 
         if save_results:
+            if retrieval_only:
+                timing = {
+                    "latency": answer["retrieval_seconds"],
+                    "retrieval_seconds": answer["retrieval_seconds"],
+                }
+            else:
+                timing = {
+                    "latency": answer["latency"],
+                    "generation_seconds": answer["seconds"],
+                    "usage": answer["usage"],
+                }
             result.update(
                 {
                     "contexts": answer["contexts"],
                     "ranked_sources": answer["ranked_sources"],
-                    "latency": answer["latency"],
-                    "generation_seconds": answer["seconds"],
-                    "usage": answer["usage"],
+                    **timing,
+                    # 채점 조건이 같은 결과끼리 비교할 수 있도록 함께 남깁니다.
+                    "evaluation_settings": {
+                        "retrieval_only": retrieval_only,
+                        "strip_markup": evaluation.get("strip_markup", False),
+                    },
+                    "parsed_dbs": [
+                        Path(path).name
+                        for path in config["data"].get("parsed_dbs") or []
+                    ],
                     "settings": {
                         name: config[name]
                         for name in ("chunking", "embedding", "retrieval", "generation")
@@ -128,8 +183,9 @@ def main(argv: list[str] | None = None) -> None:
             append_record(run_path, result)
 
         print(f"\n[{question_id}] {question}")
-        print("모범 답안:", item["answer"])
-        print("생성 답변:", answer["answer"])
+        if not retrieval_only:
+            print("모범 답안:", item["answer"])
+            print("생성 답변:", answer["answer"])
         print("검색된 출처:", *answer["sources"], sep="\n")
 
     if not save_results:
