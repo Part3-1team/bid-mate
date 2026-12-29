@@ -115,6 +115,23 @@ uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
 
 자세한 내용은 [평가 실행 안내](docs/evaluation_guide.md)를 봅니다.
 
+### V2 파싱 결과(sqlite)로 실행
+
+ZIP을 직접 파싱하지 않고 팀에서 공유한 파싱 결과를 읽으려면 `data.parsed_dbs`를 지정합니다.
+`configs/experiments/v2_parsed.yaml`이 그 설정이고, 문서 목록·청킹·검색·생성은 `evaluation.yaml`과 같습니다.
+
+1. 팀 드라이브 `parsing_data_1228`에서 `parsed_hwp_96_v2.sqlite`와 `parsed_pdf_4.sqlite`를 받아 `data/processed/parsing/`에 둡니다. 파일이 같은지는 설정 파일 주석의 SHA-256으로 확인합니다.
+2. 설정을 읽어 실행합니다. 인덱스 폴더는 파싱 DB의 해시로 따로 만들어져 기존 ZIP 인덱스와 섞이지 않습니다.
+
+```python
+from bid_mate.config import ROOT
+from bid_mate.evaluation.run import load_evaluation_config
+
+config = load_evaluation_config(ROOT / "configs/experiments/v2_parsed.yaml")
+```
+
+`parsed_dbs`를 지정하지 않으면 지금처럼 ZIP을 직접 파싱합니다. HWP DB의 깨진 파일명(cp437)은 읽을 때 원래 이름으로 복원하고, HWP 출처는 구역 단위(`HWP 1번째 구역`)로 표시합니다.
+
 ### RAG 및 모델 실험
 
 | 도구 | 역할 |
