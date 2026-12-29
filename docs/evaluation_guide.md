@@ -156,6 +156,7 @@ uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
 
 - 근거 문장은 검수 근거(`reviewed_evidence`)를 쓰고, 없으면 원문 일치가 확인된 LLM 근거(`llm_evidence`, `quote_matches_original`)를 씁니다.
 - 공백·줄바꿈을 없애고 유니코드 형태를 맞춘 뒤, 근거 문장 전체가 한 청크 안에 들어 있으면 검색된 것으로 봅니다. 청킹 실험 노트북과 같은 기준입니다.
+- `evaluation.strip_markup: true`이면 근거 문장과 청크 양쪽에서 표·제목 기호(HTML 태그, `|`, `#`, `**`)를 빼고 비교합니다. 기본값은 `false`입니다. 새 파싱(HWP v2·PDF 15차)은 표를 기호로 남기는데, 정답 근거는 표가 줄글로 풀린 이전 파싱에서 뽑아서 기호가 끼면 같은 내용도 못 찾습니다. 평가 문서 10개(37문항, 근거 263개)에서 새 파싱 본문에 들어 있는 근거가 202개에서 247개로 늘어납니다. 기준선과 비교 실험은 같은 값으로 채점하고, `score`에는 실행에 쓴 설정을 `--config`로 넘깁니다(예: `uv run python -m bid_mate.evaluation.score <결과 파일> --config configs/experiments/v2_parsed.yaml`).
 - 검색 청크(`contexts`)는 `save_results: true`로 저장한 결과에만 있습니다. 청크가 없는 결과, 답변 불가 문항, 근거가 없는 문항은 `None`입니다.
 
 문항별 결과 뒤에 `거절 평가:` 한 줄로 답변해야 하는 문항과 거절해야 하는 문항을 나눠 집계합니다. 전체 정확도는 답변 가능 문항이 많으면 거절을 하나도 못 해도 높게 나오므로 쓰지 않습니다.
