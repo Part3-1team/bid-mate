@@ -14,11 +14,15 @@ from typing import Any
 import olefile
 from PIL import Image
 
+from bid_mate.preprocessing.repair import repair_style_names
+
 PARSER_NAME = "rhwp+olefile"
 SETTINGS = {
     "text_format": "markdown",
     "unit": "section",
     "supplement_missing": True,
+    "repair_style_names": True,
+    "keep_wmf": True,
 }
 
 
@@ -69,12 +73,34 @@ def section_markdown(part: Any) -> str:
     return "\n\n".join([text.rstrip(), *extras]) + "\n"
 
 
+def _is_wmf(content: bytes) -> bool:
+    """배치 헤더가 없는 WMF인지, 헤더에 적힌 크기만큼 있는지 확인합니다."""
+    if content[:4] not in (b"\x01\x00\x09\x00", b"\x02\x00\x09\x00"):
+        return False
+    declared = int.from_bytes(content[6:10], "little") * 2  # 2바이트 단위
+    return 18 <= declared <= len(content)
+
+
+def _to_ir(data: bytes, name: str) -> tuple[Any, list[str]]:
+    """읽기에 실패하면 스타일 이름의 UTF-16 오류에 한해 보정해 재시도합니다."""
+    from rhwp import Document
+
+    try:
+        return Document.from_bytes(data, source_uri=name).to_ir(), []
+    except ValueError as error:
+        if "surrogate" not in str(error):
+            raise
+        repaired, changed = repair_style_names(data)
+        if not changed:
+            raise
+    ir = Document.from_bytes(repaired, source_uri=name).to_ir()
+    return ir, [f"원본은 유지하고 깨진 스타일 이름 {changed}개를 '?'로 바꿔 읽음"]
+
+
 def parse_hwp(data: bytes, name: str) -> dict[str, Any]:
     """섹션별 본문, 이미지, 경고를 반환합니다."""
     _load_native()
-    from rhwp import Document
-
-    ir = Document.from_bytes(data, source_uri=name).to_ir()
+    ir, repair_notes = _to_ir(data, name)
     sections = defaultdict(list)
     for block in ir.body:
         sections[block.prov.section_idx + 1].append(block)
@@ -87,11 +113,11 @@ def parse_hwp(data: bytes, name: str) -> dict[str, Any]:
             units.append({"location_type": "section", "location": number, "text": text})
 
     images, warnings = _extract_images(data)
-    return {"units": units, "images": images, "warnings": warnings}
+    return {"units": units, "images": images, "warnings": repair_notes + warnings}
 
 
 def _extract_images(data: bytes) -> tuple[list[dict[str, Any]], list[str]]:
-    """BinData에서 열 수 있는 이미지만 꺼냅니다. 나머지는 경고로 남깁니다."""
+    """WMF는 헤더를 확인해 보관하고, 읽지 못한 이미지는 경고로 남깁니다."""
     images, warnings = [], []
     with olefile.OleFileIO(io.BytesIO(data)) as source:
         for path in source.listdir():
@@ -102,15 +128,21 @@ def _extract_images(data: bytes) -> tuple[list[dict[str, Any]], list[str]]:
                 content = zlib.decompress(content, -15)
             except zlib.error:
                 pass  # 압축하지 않고 저장한 항목입니다.
-            try:
-                with Image.open(io.BytesIO(content)) as image:
-                    mime_type = Image.MIME.get(image.format, "application/octet-stream")
-                    image.verify()
-            except Exception as error:  # noqa: BLE001 - 형식마다 예외가 다름
-                warnings.append(
-                    f"이미지로 읽지 못함: {path[-1]} ({type(error).__name__})"
-                )
-                continue
+            if _is_wmf(content):
+                # Pillow가 알아보지 못하는 형식이라 원본 그대로 저장합니다.
+                mime_type = "image/wmf"
+            else:
+                try:
+                    with Image.open(io.BytesIO(content)) as image:
+                        mime_type = Image.MIME.get(
+                            image.format, "application/octet-stream"
+                        )
+                        image.verify()
+                except Exception as error:  # noqa: BLE001 - 형식마다 예외가 다름
+                    warnings.append(
+                        f"이미지로 읽지 못함: {path[-1]} ({type(error).__name__})"
+                    )
+                    continue
             images.append(
                 {
                     "name": path[-1],

@@ -18,9 +18,13 @@
 
 | 폴더 | 역할 | 노트북 |
 | --- | --- | --- |
-| `notebooks/01_data/` | 데이터 탐색과 문서 변환 | `01_eda.ipynb`, `02_document_conversion.ipynb` |
+| `notebooks/01_data/` | 데이터 탐색과 파싱 확인 | `01_eda.ipynb`, `02_document_conversion.ipynb`, `03_check_parsing.ipynb`, `04_parsing_followup.ipynb` |
 | `notebooks/02_baseline/` | RAG 베이스라인 구현 | `01_rag_baseline.ipynb`, `02_rag_pipeline.ipynb` |
 | `notebooks/03_experiments/` | 평가와 실험 | `01_evaluation_baseline.ipynb` |
+
+파싱 확인 노트북은 로컬의 원본 ZIP과 파싱 DB 경로를 지정해 사용합니다. 03번은 문서별
+파싱 결과와 원본을 확인하고, 04번은 HWP 한 문서를 별도 DB에 재파싱해 결과를 비교합니다.
+출력에는 원문이 포함될 수 있으므로 공유하기 전 노트북 출력을 지웁니다.
 
 `src/bid_mate/`는 파이프라인 단계별 하위 패키지로 나눕니다.
 
