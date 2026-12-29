@@ -184,8 +184,12 @@ def _source_label(hit: dict[str, Any]) -> str:
     """파일명과 페이지를 사람이 읽는 출처로 바꿉니다."""
     source = str(hit["metadata"].get("source", "문서명 확인 필요"))
     page = hit["metadata"].get("page")
+    section = hit["metadata"].get("section")
 
-    if isinstance(page, int) and source.lower().endswith(".hwp"):
+    if isinstance(section, int) and source.lower().endswith(".hwp"):
+        # 파싱 결과 DB의 HWP는 쪽 대신 구역(1부터) 단위입니다.
+        location = f"HWP {section}번째 구역"
+    elif isinstance(page, int) and source.lower().endswith(".hwp"):
         location = f"HWP 변환 PDF 기준 {page + 1}쪽"
     elif isinstance(page, int) and source.lower().endswith(".pdf"):
         location = f"PDF 뷰어 {page + 1}쪽"
