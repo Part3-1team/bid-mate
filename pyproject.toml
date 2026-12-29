@@ -17,6 +17,7 @@ dependencies = [
     "pillow>=13.0.0",
     "pydantic>=2.14.4",
     "pypdf==7.3.1",
+    "pypdfium2>=5.16.1",
     "python-dotenv>=1.2.4",
     "pyyaml>=6.0.5",
     "ragas==0.4.4",
