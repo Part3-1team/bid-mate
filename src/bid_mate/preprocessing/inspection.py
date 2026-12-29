@@ -3,12 +3,12 @@
 import hashlib
 import sqlite3
 import tempfile
-import unicodedata
 from contextlib import closing
 from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
 
 from bid_mate.preprocessing.build import build_document
+from bid_mate.preprocessing.parsed import display_name
 
 
 def _connect(db_path: Path) -> sqlite3.Connection:
@@ -57,13 +57,8 @@ def read_document(db_path: Path, document_id: str) -> dict:
     }
 
 
-def _display_name(name: str) -> str:
-    """UTF-8 표시 비트가 빠진 ZIP 이름도 표시용으로 복원해 봅니다."""
-    try:
-        name = name.encode("cp437").decode("utf-8")
-    except (UnicodeEncodeError, UnicodeDecodeError):
-        pass
-    return unicodedata.normalize("NFC", name)
+# 노트북(03·04)이 쓰는 이름이라 남겨 둡니다. 구현은 parsed.display_name입니다.
+_display_name = display_name
 
 
 def read_original(zip_path: Path, document: dict) -> tuple[str, bytes]:
