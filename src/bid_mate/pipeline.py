@@ -7,7 +7,7 @@ from typing import Any
 
 from langchain_community.vectorstores import FAISS
 
-from bid_mate.chunking.split import split_documents
+from bid_mate.chunking.chunk import chunk_documents
 from bid_mate.config import should_save_results
 from bid_mate.embedding.openai import create_embeddings
 from bid_mate.generation.context import source_label
@@ -27,7 +27,7 @@ def prepare_index(config: dict[str, Any]) -> FAISS:
     index_dir = get_index_dir(config)
     store = load_index(index_dir, embeddings)
     if store is None:
-        chunks = split_documents(load_documents(config), config)
+        chunks = chunk_documents(load_documents(config), config)
         store = build_index(chunks, embeddings, index_dir)
     return store
 

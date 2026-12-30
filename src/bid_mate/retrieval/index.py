@@ -18,6 +18,10 @@ PIPELINE_FILES = ("preprocessing/parse.py", "chunking/split.py")
 
 
 PARSED_DB_FILES = ("preprocessing/parsed.py", "chunking/split.py")
+# 청킹 옵션을 켰을 때만 키에 넣는 코드. 켜지 않은 설정의 인덱스 폴더 이름은 바뀌지 않습니다.
+CHUNK_FILE = "chunking/chunk.py"
+TABLES_FILE = "chunking/tables.py"
+HEADING_FILE = "chunking/heading.py"
 
 
 def get_index_dir(config: dict[str, Any]) -> Path:
@@ -45,6 +49,14 @@ def get_index_dir(config: dict[str, Any]) -> Path:
             (package_dir / name).read_text(encoding="utf-8") for name in code_files
         ],
     }
+    chunking = config["chunking"]
+    extra = []
+    if chunking.get("html_tables"):
+        extra += [CHUNK_FILE, TABLES_FILE]
+    if chunking.get("strategy", "recursive") != "recursive":
+        extra += [CHUNK_FILE, HEADING_FILE]
+    for name in dict.fromkeys(extra):
+        key["code"].append((package_dir / name).read_text(encoding="utf-8"))
     digest = hashlib.sha256(
         json.dumps(key, sort_keys=True, ensure_ascii=False).encode("utf-8")
     ).hexdigest()
