@@ -1,8 +1,7 @@
-# R3 문서별 검색(다중 문서 질문만): 질문에서 문서 2~3개를 찾으면 문서마다 따로 검색해
-# 번갈아 담습니다. 모든 질문에 적용하는 ret_r3_per_doc_search.yaml과 달리 단일 문서 질문은
-# 그대로입니다.
-base: ret_r0_baseline.yaml
+# R3 다중 문서 검색: 채택한 R4(문서 1개)에 더해, 질문에서 문서 2~3개를 찾으면 문서마다 따로 검색해 번갈아 담습니다.
+# 기준은 ret_r4_document_filter.yaml입니다. all은 R4(single)와 R3(multi)를 함께 켭니다.
+base: ret_r4_document_filter.yaml
 
 retrieval:
-  document_match: multi
+  document_match: all
   max_docs: 3
