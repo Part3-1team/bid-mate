@@ -155,6 +155,8 @@ uv run python -m bid_mate.evaluation.run --config configs/experiments/gen_oracle
 제외합니다. 월과 일 사이의 변환처럼 근거 없이 결정할 수 없는 등가는 평가셋의 허용
 표현에 명시된 경우에 적용합니다.
 
+RAGAS의 Factual Correctness와 Faithfulness에는 답변의 숫자 인용 표기(예: `[1]`, `[1, 2]`)를 제거해 전달합니다. 저장된 원본 답변과 검색 근거는 변경하지 않습니다.
+
 Faithfulness는 채점에 남은 주장 중 검색 근거로 뒷받침된 비율입니다. 답변 보류는
 공통 Abstention 분류와 함께 판단하고, 제공된 근거의 한계만 설명하는 문장은 제외합니다.
 부분 답변이나 보류 응답에도 확인 가능한 사실 주장이 있으면 채점합니다.

@@ -432,3 +432,58 @@ def test_group_by_subset_marks_missing_values():
         "전체": 3,
     }
     assert list(group_by_subset([{"question_id": "Q1"}])) == ["전체"]
+
+
+@pytest.mark.parametrize(
+    ("response", "contexts", "expected"),
+    [
+        ("사업기간은 150일입니다 [1].", ["사업기간 150일"], "검증 통과"),
+        ("사업기간은 50일입니다 [1].", ["사업기간 150일"], "검증 실패"),
+        ("사업기간은 150일입니다.", ["사업기간 150일"], "검증 실패"),
+        ("사업기간은 150일입니다 [2].", ["사업기간 150일"], "검증 실패"),
+        ("사업기간은 150일입니다 [1].", None, None),
+    ],
+)
+def test_verification_in_score_result(response, contexts, expected):
+    item = {"question_id": "Q001", "source_files": "", "key_fields": ""}
+    result = {
+        "status": "completed",
+        "sources": [],
+        "response": response,
+        "contexts": contexts,
+    }
+
+    score = score_result(item, result)
+
+    assert score["verification_status"] == expected
+    assert score["verify_ok"] is (None if expected is None else expected == "검증 통과")
+    assert result["response"] == response
+
+
+def test_verification_uses_deduplicated_doc_block_contexts():
+    item = {"question_id": "Q001", "source_files": "", "key_fields": ""}
+    result = {
+        "status": "completed",
+        "sources": [],
+        "response": "기간 150일 [2]",
+        "contexts": ["기간 150일", "기간 150일"],
+        "settings": {"generation": {"context_format": "doc_block"}},
+    }
+
+    score = score_result(item, result)
+
+    assert score["verification_status"] == "검증 실패"
+    assert score["verification_detail"]["bad_citations"] == [2]
+
+
+def test_verification_excludes_retrieval_only():
+    item = {"question_id": "Q001", "source_files": "", "key_fields": ""}
+    result = {
+        "status": "completed",
+        "sources": [],
+        "response": None,
+        "contexts": ["기간 150일"],
+        "mode": "retrieval_only",
+    }
+
+    assert score_result(item, result)["verification_status"] is None
