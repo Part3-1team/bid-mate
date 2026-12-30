@@ -360,3 +360,75 @@ def test_summarize_abstention_counts_partial_and_excludes_unscored():
     summary = summarize_abstention(scores)
     assert (summary["answerable_correct"], summary["answerable_total"]) == (1, 1)
     assert (summary["abstention_correct"], summary["abstention_total"]) == (0, 1)
+
+
+def test_score_main_prints_abstention_by_subset(tmp_path, monkeypatch, capsys):
+    from bid_mate.evaluation import score as score_module
+
+    rows = [
+        {"subset": "v1", "case_id": "LLM-Q000"},
+        {"subset": "v2_added", "case_id": "LLM-Q001"},
+    ]
+    dataset_path = tmp_path / "review.jsonl"
+    dataset_path.write_text(
+        "".join(
+            json.dumps(
+                {
+                    **row,
+                    "turn_id": "1",
+                    "question": "사업 기간은?",
+                    "reviewed_answer": "12개월",
+                    "source_files": '["first.pdf"]',
+                    "key_fields": "기간=12개월",
+                    "llm_answerability": "답변 가능",
+                },
+                ensure_ascii=False,
+            )
+            + "\n"
+            for row in rows
+        ),
+        encoding="utf-8",
+    )
+    result_path = tmp_path / "result.jsonl"
+    result_path.write_text(
+        "".join(
+            json.dumps(
+                {
+                    "question_id": f"{row['case_id']}-1",
+                    "status": "completed",
+                    "sources": ["first.pdf, PDF 뷰어 2쪽"],
+                    "response": "사업 기간은 12개월입니다.",
+                },
+                ensure_ascii=False,
+            )
+            + "\n"
+            for row in rows
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        score_module,
+        "load_evaluation_config",
+        lambda: {"evaluation": {"dataset_path": dataset_path}},
+    )
+    monkeypatch.setattr("sys.argv", ["score", str(result_path)])
+
+    score_module.main()
+
+    output = capsys.readouterr().out
+    assert "'subset': 'v1'" in output
+    assert "거절 평가 (v1, 1문항):" in output
+    assert "거절 평가 (v2_added, 1문항):" in output
+    assert "거절 평가 (전체, 2문항):" in output
+
+
+def test_group_by_subset_marks_missing_values():
+    from bid_mate.evaluation.score import group_by_subset
+
+    groups = group_by_subset([{"subset": "v1"}, {"subset": None}, {"subset": " "}])
+    assert {name: len(rows) for name, rows in groups.items()} == {
+        "v1": 1,
+        "미지정": 2,
+        "전체": 3,
+    }
+    assert list(group_by_subset([{"question_id": "Q1"}])) == ["전체"]

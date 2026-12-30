@@ -11,15 +11,29 @@ from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 
 from bid_mate.config import ROOT
+from bid_mate.preprocessing.parsed import check_parsed_dbs
 
 # 이 코드가 바뀌면 청크가 달라질 수 있어 인덱스를 새로 만듭니다.
 PIPELINE_FILES = ("preprocessing/parse.py", "chunking/split.py")
 
 
+PARSED_DB_FILES = ("preprocessing/parsed.py", "chunking/split.py")
+
+
 def get_index_dir(config: dict[str, Any]) -> Path:
-    """데이터·파싱·청킹·임베딩 설정에 따라 다른 폴더 경로를 반환합니다."""
-    with config["data"]["zip_path"].open("rb") as file:
-        data_hash = hashlib.file_digest(file, "sha256").hexdigest()
+    """데이터·파싱·청킹·임베딩 설정에 따라 다른 폴더 경로를 반환합니다.
+
+    `data.parsed_dbs`가 있으면 ZIP 대신 파싱 결과 DB의 해시로 폴더를 나눕니다.
+    없을 때의 폴더 이름은 기존과 같아서, 이미 만든 인덱스를 그대로 씁니다.
+    """
+    parsed_dbs = config["data"].get("parsed_dbs")
+    if parsed_dbs:
+        check_parsed_dbs(parsed_dbs)
+        data_hash: str | list[str] = [_file_hash(path) for path in parsed_dbs]
+        code_files = PARSED_DB_FILES
+    else:
+        data_hash = _file_hash(config["data"]["zip_path"])
+        code_files = PIPELINE_FILES
 
     package_dir = Path(__file__).resolve().parents[1]
     key = {
@@ -28,7 +42,7 @@ def get_index_dir(config: dict[str, Any]) -> Path:
         "chunking": config["chunking"],
         "embedding": config["embedding"],
         "code": [
-            (package_dir / name).read_text(encoding="utf-8") for name in PIPELINE_FILES
+            (package_dir / name).read_text(encoding="utf-8") for name in code_files
         ],
     }
     parsed_sqlite_path = config["data"].get("parsed_sqlite_path")
@@ -44,6 +58,11 @@ def get_index_dir(config: dict[str, Any]) -> Path:
         json.dumps(key, sort_keys=True, ensure_ascii=False).encode("utf-8")
     ).hexdigest()
     return ROOT / "data" / "index" / digest[:12]
+
+
+def _file_hash(path: Path) -> str:
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
 
 
 def load_index(index_dir: Path, embeddings: Embeddings) -> FAISS | None:

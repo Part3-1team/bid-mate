@@ -103,6 +103,29 @@ uv run python -m bid_mate.evaluation.run
 - 평가 실행은 최종 적용된 `logging.save_results`가 `true`일 때 결과를 `outputs/runs/날짜/run_01.jsonl` 형태의 한 파일에 문항별로 저장합니다. 같은 날 다시 실행하면 순번이 늘어납니다. `evaluation.yaml`에 설정이 있으면 그 값이 우선이고, 없으면 `baseline.yaml`을 따릅니다. `false`이면 이번 실행 결과는 화면에만 표시합니다. 결과 기본 폴더는 `evaluation.output_dir`에서 바꿀 수 있습니다.
 - 저장되는 결과에는 질문·모범 답안·생성 답변·검색 청크와 출처, 설정, 소요 시간, 토큰 사용량, 평가셋 파일명과 해시가 포함됩니다. 오류가 발생한 문항은 실패 상태와 오류 유형을 기록한 뒤 실행을 중단합니다. 이전 결과를 `--resume`으로 재사용하면 해당 행의 기록 형식은 원본 그대로 유지됩니다.
 - 실행 시 문서 텍스트가 OpenAI API로 전송되며 비용이 발생합니다.
+- 다른 설정 파일로 평가하려면 `--config 설정파일경로`를, 다른 평가셋을 쓰려면 `--dataset 평가셋경로`를 지정합니다.
+
+### 검색 단독 평가 (`evaluation.retrieval_only`)
+
+Retrieval 실험처럼 검색 설정만 바꿔 비교할 때는 답변을 만들지 않고 검색만 해서 채점합니다. 생성 API를 호출하지 않아 비용은 질문 임베딩(과 처음 한 번의 인덱스 생성)뿐입니다.
+
+```yaml
+# 예: configs/experiments/ret_baseline.yaml
+base: v2_parsed.yaml
+evaluation:
+  retrieval_only: true
+```
+
+```sh
+uv run python -m bid_mate.evaluation.run --config configs/experiments/ret_baseline.yaml
+```
+
+- 검색 질문은 생성 평가와 같습니다(`bid_mate.pipeline.build_search_query`). 후속 질문은 앞 질문을 이어 붙여 검색하고, 앞 답변은 쓰지 않습니다.
+- 결과에는 `mode: "retrieval_only"`, 빈 답변(`response: null`), 검색 청크(`contexts`), 출처(`sources`·`ranked_sources`), 검색 시간(`retrieval_seconds`)이 저장됩니다. 출처 이름은 생성 평가와 같은 형식이라 문서 지표가 그대로 계산됩니다.
+- 채점은 기존 채점 명령으로 합니다. 문서 지표(`source_recall`·`mrr`)와 근거 지표(`evidence_recall`·`evidence_hit`·`evidence_mrr`)만 나오고, 답변 지표(`key_field_*`, 답변·거절 판정)는 채점하지 않습니다(None).
+- 검색 청크로 채점하므로 `logging.save_results: true`가 필요합니다. `false`이면 실행 전에 오류로 알립니다.
+- `--resume`은 같은 방식(검색 단독/생성)의 결과만 이어서 쓸 수 있습니다.
+- 결과의 `evaluation_settings`에 `retrieval_only`와 채점 설정(`strip_markup`)을 남겨, 채점 조건이 같은 결과끼리 비교할 수 있게 합니다.
 
 ## 결과 보관과 공유
 
@@ -156,6 +179,7 @@ uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
 
 - 근거 문장은 검수 근거(`reviewed_evidence`)를 쓰고, 없으면 원문 일치가 확인된 LLM 근거(`llm_evidence`, `quote_matches_original`)를 씁니다.
 - 공백·줄바꿈을 없애고 유니코드 형태를 맞춘 뒤, 근거 문장 전체가 한 청크 안에 들어 있으면 검색된 것으로 봅니다. 청킹 실험 노트북과 같은 기준입니다.
+- `evaluation.strip_markup: true`이면 근거 문장과 청크 양쪽에서 표·제목 기호(HTML 태그, `|`, `#`, `**`)를 빼고 비교합니다. 기본값은 `false`입니다. 새 파싱(HWP v2·PDF 15차)은 표를 기호로 남기는데, 정답 근거는 표가 줄글로 풀린 이전 파싱에서 뽑아서 기호가 끼면 같은 내용도 못 찾습니다. 평가 문서 10개(37문항, 근거 263개)에서 새 파싱 본문에 들어 있는 근거가 202개에서 247개로 늘어납니다. 기준선과 비교 실험은 같은 값으로 채점하고, `score`에는 실행에 쓴 설정을 `--config`로 넘깁니다(예: `uv run python -m bid_mate.evaluation.score <결과 파일> --config configs/experiments/v2_parsed.yaml`).
 - 검색 청크(`contexts`)는 `save_results: true`로 저장한 결과에만 있습니다. 청크가 없는 결과, 답변 불가 문항, 근거가 없는 문항은 `None`입니다.
 
 문항별 결과 뒤에 `거절 평가:` 한 줄로 답변해야 하는 문항과 거절해야 하는 문항을 나눠 집계합니다. 전체 정확도는 답변 가능 문항이 많으면 거절을 하나도 못 해도 높게 나오므로 쓰지 않습니다.
@@ -164,6 +188,39 @@ uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
 - `abstention_recall`: 거절해야 하는 문항 중 거절한 비율 (`abstention_correct` / `abstention_total`)
 - `balanced_accuracy`: 두 비율의 평균. 한쪽 문항이 없으면 `None`
 - 거절해야 하는 문항이 적으면 비율이 크게 흔들리므로 맞힌 수와 문항 수를 함께 봅니다.
+
+### 기존 문항과 추가 문항 나눠 보기
+
+평가셋을 확장할 때는 한 파일로 한 번만 실행하고, 채점할 때 묶음별로 나눠 봅니다. 평가셋의 각 문항에 `subset` 필드를 넣습니다.
+
+```json
+{"case_id": "LLM-Q000", "turn_id": "1", "subset": "v1", "...": "..."}
+{"case_id": "LLM-Q050", "turn_id": "1", "subset": "v2_added", "...": "..."}
+```
+
+- 값 이름은 평가셋 담당자가 정합니다. 위 `v1`, `v2_added`는 예시입니다.
+- `subset`이 있으면 CLI 채점은 `거절 평가 (v1, 43문항):`처럼 묶음별과 전체를 한 줄씩 출력하고, 노트북 4단계는 묶음별·전체 성적표를, 5단계는 같은 평균을 막대그래프로 나란히 표시합니다.
+- 추가 문항처럼 문항 수가 적은 묶음은 한두 문항에도 평균이 크게 바뀌므로 그래프 범례의 문항 수와 성적표의 `채점 문항 수`를 함께 봅니다.
+- `subset`이 없는 평가셋은 지금처럼 전체 결과만 나옵니다. 일부 문항만 비어 있으면 `미지정`으로 묶입니다.
+- 실행 결과 파일에는 `subset`을 따로 저장하지 않습니다. 채점할 때 `evaluation.dataset_path`의 평가셋에서 읽으므로 결과를 만든 평가셋과 같은 파일이어야 합니다.
+- 기존 문항 점수를 이전 실험과 비교하려면 기존 문항의 모범 답안·근거가 바뀌지 않았는지 확인합니다. 다시 검수해 바뀐 문항은 다른 값으로 구분합니다.
+
+## 두 실험 결과 비교하기 (채택 판단)
+
+기준 실험과 비교 실험의 결과 파일을 같은 문항끼리 맞대어, 실험 계획서 4.3절 채택 기준 표를 만듭니다. API를 호출하지 않습니다.
+
+```sh
+uv run python -m bid_mate.evaluation.compare 기준.jsonl 비교.jsonl
+```
+
+- 두 결과를 공식 채점 코드로 채점한 뒤 지표마다 문항을 `좋아짐`·`나빠짐`·`같음`·`채점 안 됨`(한쪽이라도 None)으로 나눕니다. 기본 지표는 `evidence_recall`·`evidence_mrr`(주 지표)과 `source_recall`·`mrr`(보조)입니다. Generation 실험은 `--metrics key_field_recall key_field_match`처럼 바꿉니다.
+- `차이 3 이상`: 좋아진 문항이 나빠진 문항보다 3개 이상 많은지, `2문항 이상 나빠진 유형`: 한 질문 유형에서 2문항 이상 나빠졌는지 표시합니다. 기준을 넘는지만 보여 주고, 채택은 틀린 문항을 직접 본 정성 분석과 함께 정합니다.
+- 찾은 근거 문장 수(근거 Recall × 근거 수)의 합계를 함께 냅니다. 근거가 많은 한두 문항이 평균을 크게 움직이는지 확인하는 용도입니다.
+- 전체·질문 범위별·질문 유형별 평균과 채점 문항 수를 두 결과 모두 출력합니다. 질문 범위는 청킹 실험 노트북과 같이 질문 유형으로 나눕니다(조건 검색형·비교·종합형 = 다중 문서, 다중 턴형 = 대화 맥락, 나머지 = 단일 문서).
+- `--exclude-follow-ups`를 주면 다중 턴 후속 질문을 빼고 비교합니다. 청킹 실험 보고서의 37문항 기준과 같습니다. 기본은 공식 채점과 같이 후속 질문을 포함합니다.
+- 비교 전에 문항 집합, 평가셋 해시, 평가 방식(검색 단독/생성), 채점 설정(`strip_markup`)이 다르면 경고합니다. 두 결과에서 바뀐 설정값(예: `retrieval.top_k: 5 → 10`)도 출력해, 한 번에 하나만 바꿨는지 확인할 수 있습니다.
+- 평가셋은 `configs/evaluation.yaml`의 경로를 쓰고, `--config` 또는 `--dataset`으로 바꿀 수 있습니다.
+- 노트북에서는 `bid_mate.evaluation.compare`의 `score_results`, `compare_runs`, `summarize_comparison`, `summarize_by_group`, `check_comparable`을 직접 부릅니다. 출력에는 원문 없이 문항 ID와 지표만 나옵니다.
 
 ## 저장된 결과를 노트북에서 평가·시각화하기
 

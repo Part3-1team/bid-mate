@@ -22,9 +22,16 @@ data:
 evaluation:
   # 저장소 루트 기준 경로입니다. 평가셋은 커밋하지 않습니다(data/는 Git 제외).
   dataset_path: data/raw/evaluation/answer_review_final.jsonl
+  # true면 답변을 만들지 않고 검색만 해서 문서·근거 지표를 채점합니다.
+  # 생성 API를 호출하지 않으므로 Retrieval 실험(R0~R5)을 비용 없이 반복할 수 있습니다.
+  # 답변 지표(핵심 값·답변/거절)는 채점하지 않습니다(None).
+  retrieval_only: false
   output_dir: outputs
   # 답변 모델과 별도로 고정해 실험 간 채점 기준을 유지합니다.
   judge_model: gpt-6-luna
+  # true면 근거 채점에서 표·제목 기호(HTML 태그, |, #, **)를 빼고 비교합니다.
+  # 새 파싱(HWP v2·PDF 15차) 결과를 채점할 때 켭니다. 기준선과 비교 실험은 같은 값으로 맞춥니다.
+  strip_markup: false
 
 logging:
   save_results: true

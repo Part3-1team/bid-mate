@@ -4,7 +4,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
-from bid_mate.evaluation.score import parse_source_files, score_result
+from bid_mate.evaluation.score import SUBSET_FIELD, parse_source_files, score_result
 
 
 def _file_key(value: str) -> str:
@@ -12,9 +12,15 @@ def _file_key(value: str) -> str:
 
 
 def evaluate_records(
-    dataset: list[dict[str, Any]], results: list[dict[str, Any]]
+    dataset: list[dict[str, Any]],
+    results: list[dict[str, Any]],
+    *,
+    strip_markup: bool = False,
 ) -> list[dict[str, Any]]:
-    """문항과 결과를 ID로 연결하고 저장된 정보로 기본 지표를 계산합니다."""
+    """문항과 결과를 ID로 연결하고 저장된 정보로 기본 지표를 계산합니다.
+
+    `strip_markup`은 근거 채점에서 표·제목 기호를 뺄지 정합니다(`score_result`와 같음).
+    """
     items = {item["question_id"]: item for item in dataset}
     if len(items) != len(dataset):
         raise ValueError("평가셋에 중복된 question_id가 있습니다.")
@@ -47,6 +53,7 @@ def evaluate_records(
             "expected_behavior": item.get("expected_behavior"),
             "question_type": item.get("question_type", ""),
             "turn": item.get("turn", ""),
+            "subset": item.get(SUBSET_FIELD),
             "latency": result.get("latency"),
             "input_tokens": result.get("input_tokens", usage.get("input_tokens")),
             "output_tokens": result.get("output_tokens", usage.get("output_tokens")),
@@ -75,6 +82,7 @@ def evaluate_records(
                     "key_fields": row["key_fields"] or "",
                 },
                 result,
+                strip_markup=strip_markup,
             )
             row.update(score)
             ranked = result.get("ranked_sources")

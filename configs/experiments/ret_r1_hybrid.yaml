@@ -1,0 +1,9 @@
+# R1 Hybrid: dense와 BM25 순위를 RRF로 합칩니다.
+# BM25 검색기(rank-bm25·kiwipiepy) 추가가 승인되기 전에는 실행하면 오류로 멈춥니다.
+base: ret_r0_baseline.yaml
+
+retrieval:
+  mode: hybrid
+  fetch_k: 20
+  dense_weight: 0.5
+  rrf_k: 60
