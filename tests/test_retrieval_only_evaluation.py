@@ -179,7 +179,7 @@ def test_retrieval_matches_answer_question_retrieval(monkeypatch):
     def fake_generate(question, hits, cfg):
         return {
             "answer": "답",
-            "sources": list(dict.fromkeys(pipeline._source_label(hit) for hit in hits)),
+            "sources": list(dict.fromkeys(pipeline.source_label(hit) for hit in hits)),
             "usage": {},
             "seconds": 0.0,
         }
