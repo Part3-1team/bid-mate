@@ -13,6 +13,8 @@
   - `per_doc_search`: 후보에 나온 문서 `max_docs`개(기본 3)마다 그 문서 안에서 따로 검색해
     문서당 `max_chunks_per_doc`개씩 모은 뒤 점수 순으로 `top_k`개를 고릅니다
 - `rrf_k`(기본 60), `dense_weight`(기본 0.5): `hybrid`에서 순위를 합칠 때 씁니다
+- `query_rewrite`: 후속 질문의 검색 질문을 만드는 방법. `concat`(기본, 앞 질문을 이어 붙임) /
+  `llm`(완전한 질문으로 다시 씀, `rewrite.py`). 검색 전에 `pipeline.py`에서 씁니다
 """
 
 import math
@@ -26,6 +28,7 @@ from bid_mate.retrieval.bm25 import get_bm25_index
 
 MODES = ("dense", "bm25", "hybrid")
 DIVERSITY_MODES = ("none", "mmr", "per_doc_limit", "per_doc_search")
+QUERY_REWRITES = ("concat", "llm")
 
 ScoredDocument = tuple[Document, float]
 
@@ -43,6 +46,7 @@ class RetrievalOptions:
     max_docs: int = 3
     rrf_k: int = 60
     dense_weight: float = 0.5
+    query_rewrite: str = "concat"
 
 
 def get_retrieval_options(config: dict[str, Any]) -> RetrievalOptions:
@@ -69,6 +73,7 @@ def get_retrieval_options(config: dict[str, Any]) -> RetrievalOptions:
         max_docs=_positive_int(retrieval, "max_docs", 3),
         rrf_k=_positive_int(retrieval, "rrf_k", 60),
         dense_weight=_unit_float(retrieval, "dense_weight", 0.5),
+        query_rewrite=_choice(retrieval, "query_rewrite", QUERY_REWRITES, "concat"),
     )
 
 

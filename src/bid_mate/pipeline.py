@@ -16,6 +16,7 @@ from bid_mate.generation.openai import generate_answer, generation_features
 from bid_mate.preprocessing.parse import parse_documents
 from bid_mate.preprocessing.parsed import load_parsed_documents
 from bid_mate.retrieval.index import build_index, get_index_dir, load_index
+from bid_mate.retrieval.rewrite import rewrite_question
 from bid_mate.retrieval.search import retrieve_documents
 from bid_mate.run_records import append_record, create_run_file
 
@@ -71,8 +72,12 @@ def answer_question(
                 f"이전 답변: {previous_answer}\n"
                 f"후속 질문: {question}"
             )
+    rewrite = None
     if hits is None:
-        search_query = build_search_query(question, history)
+        rewrite = rewrite_follow_up(question, history, config)
+        search_query = (
+            rewrite["query"] if rewrite else build_search_query(question, history)
+        )
         hits = retrieve_documents(search_query, store, config)["hits"]
     if generation_history is None:
         result = generate_answer(generation_question, hits, config)
@@ -80,6 +85,8 @@ def answer_question(
         result = generate_answer(
             generation_question, hits, config, history=generation_history
         )
+    if rewrite:
+        result["rewrite"] = rewrite
     if include_details:
         result["contexts"] = [hit["text"] for hit in hits]
         result["ranked_sources"] = [hit["document_id"] for hit in hits]
@@ -100,6 +107,20 @@ def build_search_query(question: str, history: tuple[str, str] | None = None) ->
     return f"{history[0]} {question}"
 
 
+def rewrite_follow_up(
+    question: str, history: tuple[str, str] | None, config: dict[str, Any]
+) -> dict[str, Any] | None:
+    """`retrieval.query_rewrite: llm`이면 후속 질문을 완전한 질문으로 다시 씁니다.
+
+    첫 질문이거나 설정이 꺼져 있으면 LLM을 호출하지 않고 None을 반환합니다.
+    """
+    # 잘못된 값은 설정을 읽을 때(get_retrieval_options) 이미 오류로 알립니다.
+    mode = config.get("retrieval", {}).get("query_rewrite", "concat")
+    if history is None or mode != "llm":
+        return None
+    return rewrite_question(question, history[0], config["generation"])
+
+
 def retrieve_for_evaluation(
     question: str,
     store: FAISS,
@@ -110,14 +131,18 @@ def retrieve_for_evaluation(
     """답변을 만들지 않고 검색만 해서 채점에 필요한 값을 반환합니다.
 
     `answer_question`과 같은 검색 질문·출처 형식을 써서, 두 결과의 검색 지표를
-    그대로 비교할 수 있습니다. 생성 API는 호출하지 않습니다.
+    그대로 비교할 수 있습니다. 답변 생성 API는 호출하지 않습니다. 질문 재작성을 켜면
+    후속 질문에서만 LLM을 한 번 호출하고, 그 시간도 검색 시간에 넣습니다.
     """
     started = time.perf_counter()
-    hits = retrieve_documents(build_search_query(question, history), store, config)[
-        "hits"
-    ]
+    rewrite = rewrite_follow_up(question, history, config)
+    search_query = (
+        rewrite["query"] if rewrite else build_search_query(question, history)
+    )
+    hits = retrieve_documents(search_query, store, config)["hits"]
     elapsed = time.perf_counter() - started
     return {
+        **({"rewrite": rewrite} if rewrite else {}),
         # 출처 이름은 생성 단계와 같은 형식이어야 source_recall 채점이 맞습니다.
         "sources": list(dict.fromkeys(source_label(hit) for hit in hits)),
         "contexts": [hit["text"] for hit in hits],
@@ -153,6 +178,8 @@ def _log_run(
         "usage": result["usage"],
         "cost_usd": estimate_cost(result["usage"], config["generation"]),
     }
+    if "rewrite" in result:
+        record["rewrite"] = result["rewrite"]
     if "citations" in result:
         record["citations"] = result["citations"]
     append_record(run_path, record)

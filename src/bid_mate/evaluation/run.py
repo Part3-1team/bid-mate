@@ -268,7 +268,7 @@ def main(argv: list[str] | None = None) -> None:
                 }
             )
 
-            for name in ("citations", "refused", "missing"):
+            for name in ("rewrite", "citations", "refused", "missing"):
                 if name in answer:
                     result[name] = answer[name]
 
