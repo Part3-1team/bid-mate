@@ -139,6 +139,23 @@ config = load_evaluation_config(ROOT / "configs/experiments/v2_parsed.yaml")
 
 `parsed_dbs`를 지정하지 않으면 지금처럼 ZIP을 직접 파싱합니다. HWP DB의 깨진 파일명(cp437)은 읽을 때 원래 이름으로 복원하고, HWP 출처는 구역 단위(`HWP 1번째 구역`)로 표시합니다.
 
+### 검색 설정 (V3 Retrieval 실험)
+
+`retrieval` 설정으로 검색 방식을 바꿉니다. 값을 적지 않으면 지금처럼 FAISS 유사도 검색 상위 `top_k`개를 씁니다.
+
+| 설정 | 값 (기본) | 설명 |
+| --- | --- | --- |
+| `top_k` | 정수 (5) | 생성 단계에 넘기는 청크 수 |
+| `fetch_k` | 정수 (`top_k`) | 다시 고르기 전에 가져올 후보 수 (`diversity`에서 사용) |
+| `diversity` | `none` / `mmr` / `per_doc_limit` / `per_doc_search` | 상위 결과가 한 문서에 몰리지 않게 고르는 방식 (`mmr_lambda`, `max_chunks_per_doc`, `max_docs`) |
+| `mode` | `dense` / `bm25` / `hybrid` | `bm25`·`hybrid`는 BM25 검색기 추가 후 사용 (지금은 오류로 멈춤). `hybrid`는 RRF로 순위를 합침 (`dense_weight`, `rrf_k`) |
+
+실험 설정은 `configs/experiments/ret_*.yaml`에 있습니다. 모두 `ret_r0_baseline.yaml`(새 파싱, 문서 100개, 검색 단독 평가)을 이어받아 하나만 바꿉니다.
+
+```bash
+uv run python -m bid_mate.evaluation.run --config configs/experiments/ret_r3_per_doc_search.yaml
+```
+
 ### RAG 및 모델 실험
 
 | 도구 | 역할 |

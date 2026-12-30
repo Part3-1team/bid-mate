@@ -1,0 +1,17 @@
+# V3 Retrieval R0 기준선: 새 파싱(v2_parsed.yaml) + 문서 100개 + 검색 단독 평가.
+# R1·R2·R3 실험 yaml은 모두 이 파일을 base로 이어받아 검색 설정 하나만 바꿉니다.
+# C2 청킹(NP-C2T)이 src에 들어오면 chunking을 여기서 바꿉니다(Retrieval 라인 1).
+# Dev v2(60문항)가 고정되면 evaluation.dataset_path도 여기서 바꿉니다.
+base: v2_parsed.yaml
+
+data:
+  # 비우면 파싱 DB의 문서 100개를 모두 읽습니다. 문서 100개 인덱스는 처음 한 번 약 $0.19입니다.
+  selected_files: []
+
+evaluation:
+  retrieval_only: true
+  # 새 파싱은 표 기호가 있어 기호를 빼고 근거를 채점합니다.
+  strip_markup: true
+
+retrieval:
+  top_k: 5
