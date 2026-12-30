@@ -318,10 +318,12 @@ def test_estimate_cost():
 @pytest.mark.parametrize("citations", [False, True])
 def test_records_include_cost_and_enabled_citations(tmp_path, monkeypatch, citations):
     generation = {"model": "gpt-6-luna", "citations": citations}
+    archive = tmp_path / "documents.zip"
+    archive.write_bytes(b"test data")
     config = {
         "config_file": "test.yaml",
         "logging": {"save_results": True},
-        "data": {},
+        "data": {"zip_path": archive},
         "chunking": {},
         "embedding": {},
         "retrieval": {},
@@ -375,3 +377,16 @@ def test_check_answer_finds_wrong_numbers_and_citations():
     assert wrong["bad_citations"] == [3]
     assert not wrong["verify_ok"]
     assert check_answer({"answer": "10일 [1]"}, [])["unsupported_numbers"] == ["10"]
+
+
+def test_hwp_legacy_parsed_section_source_label():
+    from bid_mate.generation.context import source_label
+
+    hit = {
+        "metadata": {
+            "source": "문서.hwp",
+            "location_type": "section",
+            "location": 3,
+        }
+    }
+    assert source_label(hit) == "문서.hwp, HWP 섹션 3"

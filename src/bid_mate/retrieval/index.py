@@ -15,6 +15,10 @@ from bid_mate.preprocessing.build import database_for
 from bid_mate.preprocessing.parsed import check_parsed_dbs
 
 PARSED_DB_FILES = ("preprocessing/parsed.py", "chunking/split.py")
+# 청킹 옵션을 켰을 때만 키에 넣는 코드. 켜지 않은 설정의 인덱스 폴더 이름은 바뀌지 않습니다.
+CHUNK_FILE = "chunking/chunk.py"
+TABLES_FILE = "chunking/tables.py"
+HEADING_FILE = "chunking/heading.py"
 
 
 def search_db_paths(config: dict[str, Any]) -> list[Path]:
@@ -39,6 +43,14 @@ def get_index_dir(config: dict[str, Any]) -> Path:
             (package_dir / name).read_text(encoding="utf-8") for name in PARSED_DB_FILES
         ],
     }
+    chunking = config["chunking"]
+    extra = []
+    if chunking.get("html_tables"):
+        extra += [CHUNK_FILE, TABLES_FILE]
+    if chunking.get("strategy", "recursive") != "recursive":
+        extra += [CHUNK_FILE, HEADING_FILE]
+    for name in dict.fromkeys(extra):
+        key["code"].append((package_dir / name).read_text(encoding="utf-8"))
     digest = hashlib.sha256(
         json.dumps(key, sort_keys=True, ensure_ascii=False).encode("utf-8")
     ).hexdigest()
@@ -55,9 +67,12 @@ def load_index(index_dir: Path, embeddings: Embeddings) -> FAISS | None:
     if not (index_dir / "meta.json").is_file():
         return None
     # pickle을 읽으므로 이 컴퓨터에서 직접 만든 인덱스만 불러와야 합니다.
-    return FAISS.load_local(
+    store = FAISS.load_local(
         str(index_dir), embeddings, allow_dangerous_deserialization=True
     )
+    # BM25가 형태소 분석 결과를 같은 폴더에 저장할 때 씁니다(bm25.py).
+    store.index_dir = index_dir
+    return store
 
 
 def build_index(
@@ -93,4 +108,5 @@ def build_index(
         "indexing_seconds": round(elapsed, 2),
     }
     (index_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    store.index_dir = index_dir
     return store

@@ -111,7 +111,14 @@ uv run python -m bid_mate.evaluation.run
 
 # 기본 채점 (API 호출 없음)
 uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
+
+# 다른 설정 파일로 평가
+uv run python -m bid_mate.evaluation.run --config configs/experiments/v2_parsed.yaml
 ```
+
+추가 90문서·17문항 평가는 검수 후 `uv run python -m bid_mate.evaluation.run --config configs/evaluation_v2.yaml`로 별도 실행합니다. 자세한 내용은 [평가 실행 안내](docs/evaluation_guide.md#기본-평가와-추가-평가-분리)를 참고하세요.
+
+설정에 `evaluation.retrieval_only: true`를 넣으면 답변을 만들지 않고 검색만 해서 문서·근거 지표를 채점합니다(생성 API 호출 없음). Retrieval 실험에 씁니다.
 
 자세한 내용은 [평가 실행 안내](docs/evaluation_guide.md)를 봅니다.
 
@@ -133,6 +140,25 @@ config = load_evaluation_config(ROOT / "configs/experiments/v2_parsed.yaml")
 ```
 
 `parsed_dbs`를 지정하지 않으면 지금처럼 ZIP을 직접 파싱합니다. HWP DB의 깨진 파일명(cp437)은 읽을 때 원래 이름으로 복원하고, HWP 출처는 구역 단위(`HWP 1번째 구역`)로 표시합니다.
+
+### 검색 설정 (V3 Retrieval 실험)
+
+`retrieval` 설정으로 검색 방식을 바꿉니다. 값을 적지 않으면 지금처럼 FAISS 유사도 검색 상위 `top_k`개를 씁니다.
+
+| 설정 | 값 (기본) | 설명 |
+| --- | --- | --- |
+| `top_k` | 정수 (5) | 생성 단계에 넘기는 청크 수 |
+| `fetch_k` | 정수 (`top_k`) | 다시 고르기 전에 가져올 후보 수 (`diversity`와 `hybrid`에서 사용) |
+| `diversity` | `none` / `mmr` / `per_doc_limit` / `per_doc_search` | 상위 결과가 한 문서에 몰리지 않게 고르는 방식 (`mmr_lambda`, `max_chunks_per_doc`, `max_docs`) |
+| `mode` | `dense` / `bm25` / `hybrid` | `dense`는 벡터 유사도, `bm25`는 형태소 단어 일치(`kiwipiepy`, `rank-bm25`), `hybrid`는 두 방식의 후보 `fetch_k`개씩을 RRF로 합침 (`dense_weight`, `rrf_k`). BM25는 인덱스마다 처음 한 번 형태소 분석에 몇 분이 걸리고, 결과를 인덱스 폴더의 `bm25_tokens.json.gz`에 저장해 다시 씀 |
+| `document_match` | `none` / `single` / `multi` / `all` | 질문에 나온 사업명·기관명으로 문서를 찾아 범위를 좁힘. `single`은 문서 1개를 찾았을 때 그 안에서만, `multi`는 2개 이상일 때 문서마다 따로 검색. 못 찾거나 애매하면 전체 검색 (`max_docs`) |
+| `query_rewrite` | `concat` / `llm` | 후속 질문의 검색 질문을 만드는 방법. `concat`은 앞 질문을 이어 붙이고, `llm`은 완전한 질문으로 다시 씀 (후속 질문마다 LLM 1회 호출) |
+
+실험 설정은 `configs/experiments/ret_*.yaml`에 있습니다. 모두 `ret_r0_baseline.yaml`(새 파싱, 최종 청킹 `v2_parsed_heading.yaml`, 문서 100개, 검색 단독 평가)을 이어받아 하나만 바꿉니다.
+
+```bash
+uv run python -m bid_mate.evaluation.run --config configs/experiments/ret_r3_per_doc_search.yaml
+```
 
 ### RAG 및 모델 실험
 

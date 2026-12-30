@@ -70,7 +70,9 @@ SUFFIX = re.compile(
 PREFIX = re.compile(r"(최소(?:\s*지분율\s*[은이가:]?)?|최대|적어도|많아야)\s*$")
 NEGATIVE = re.compile(
     r"^(?:\s*(?:[시도군구]\s*)?(?:인지는|인지|은|는|이|가|을|를|도|인\s*것은))?\s*"
-    r"(?:아니|아닙|않|못|불가|금지|제외|별도|틀렸|맞지\s*않|"
+    r"(?:(?:되|하)(?:는|ㄴ)?\s*(?:것|건)(?:은|이|가)?\s*(?:아니|아닙)|"
+    r"(?:되|하)지\s*않|"
+    r"아니|아닙|않|못|불가|금지|제외|별도|틀렸|맞지\s*않|"
     r"(?:하|되)지\s*않|(?:확인|명시|기재|허용)\s*(?:할\s*수\s*없|되지\s*않|불가))"
 )
 NEGATIVE_PREFIX = re.compile(r"(?:아닌|제외한|빼고|부정한)\s*$")
@@ -432,6 +434,47 @@ def _field_scopes(
         key: match.groups() for key in keys if (match := REPORT_FIELD.fullmatch(key))
     }
     for segment in segments:
+        # 공통 서술어가 둘 이상의 대상을 함께 수식할 때 절 전체를 보존합니다.
+        shared = re.search(
+            r"(?P<a>[가-힣a-z0-9_]+)\s*(?:과|와|및)\s*"
+            r"(?P<b>[가-힣a-z0-9_]+?)(?:은|는|이|가)?\s+모두\s+"
+            r"(?:불허|금지|불가|허용)",
+            segment,
+        )
+        if shared:
+            for subject in (shared["a"], shared["b"]):
+                if subject in scoped:
+                    scoped[subject].append(segment)
+
+        # '2차 사업은 1차 사업 완료일부터'의 1차는 주어가 아닌 기산점입니다.
+        stage_fields = {
+            key: match.groups()
+            for key in keys
+            if (
+                match := re.fullmatch(
+                    r"([0-9]+차)(기간|시스템|데이터|sw|출력양식)", key
+                )
+            )
+        }
+        if stage_fields:
+            for clause in re.split(r"[,;]\s*", segment):
+                stage = re.match(
+                    r"^(?:(?:기간|사업 내용)\s+)?(?P<stage>[0-9]+차)\s*사업"
+                    r"(?P<label>\s+기간|\s+사업 내용|은|는)\s*:?\s*(?P<body>.*)$",
+                    clause.strip(),
+                )
+                if stage:
+                    label = stage["label"].strip()
+                    for key, (name, attribute) in stage_fields.items():
+                        if name != stage["stage"]:
+                            continue
+                        if label == "기간" and attribute != "기간":
+                            continue
+                        if label == "사업 내용" and attribute == "기간":
+                            continue
+                        scoped[key].append(stage["body"])
+                if "전체기간" in scoped and re.search(r"(?:전체\s*)?사업기간", clause):
+                    scoped["전체기간"].append(clause)
         markers = []
         for marker in pattern.finditer(segment):
             if not markers or aliases[markers[-1][0]] != aliases[marker[0]]:

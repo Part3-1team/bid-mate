@@ -1,0 +1,7 @@
+# R3 다양성: 후보 20개에서 서로 덜 비슷한 청크 5개를 고릅니다(MMR).
+base: ret_r0_baseline.yaml
+
+retrieval:
+  diversity: mmr
+  fetch_k: 20
+  mmr_lambda: 0.5

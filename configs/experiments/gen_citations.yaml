@@ -1,0 +1,7 @@
+# 3순위: 답변의 [번호]를 읽어 인용 목록을 저장합니다. 기준은 gen_v2.yaml입니다.
+# 인용 지시는 prompt v2에 이미 있어 모델 요청은 gen_v2.yaml과 같습니다.
+# 인용률과 검증 실패율을 봅니다.
+base: gen_v2.yaml
+
+generation:
+  citations: true

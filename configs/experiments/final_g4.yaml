@@ -1,0 +1,6 @@
+# 최종 청킹 G4: final_g0.yaml에 새 프롬프트(v2)와 인용 목록을 더합니다. 생성 설정은 gen_citations.yaml과 같습니다.
+base: final_g0.yaml
+
+generation:
+  prompt: v2
+  citations: true

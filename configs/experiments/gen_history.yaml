@@ -1,0 +1,7 @@
+# 5순위: 이전 대화를 별도 메시지로 넘깁니다. 기준은 gen_v2.yaml입니다.
+# 후속 질문의 Factual Correctness를 비교합니다. 질문 재작성(R5) 다음에 비교합니다.
+# reasoning_effort medium을 채택하면 base를 gen_effort_medium.yaml로 바꿉니다.
+base: gen_v2.yaml
+
+generation:
+  history_mode: messages

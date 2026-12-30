@@ -27,7 +27,13 @@ def source_label(hit: dict[str, Any]) -> str:
     page = hit["metadata"].get("page")
     section = hit["metadata"].get("section")
 
-    if isinstance(section, int) and source.lower().endswith(".hwp"):
+    if (
+        hit["metadata"].get("location_type") == "section"
+        and isinstance(hit["metadata"].get("location"), int)
+        and source.lower().endswith(".hwp")
+    ):
+        location = f"HWP 섹션 {hit['metadata']['location']}"
+    elif isinstance(section, int) and source.lower().endswith(".hwp"):
         # 파싱 결과 DB의 HWP는 쪽 대신 구역(1부터) 단위입니다.
         location = f"HWP {section}번째 구역"
     elif isinstance(page, int) and source.lower().endswith(".hwp"):

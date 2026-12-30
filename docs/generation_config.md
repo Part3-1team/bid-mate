@@ -70,17 +70,33 @@ generation:
 | `few_shot` | `false` / `true` | 가상 사업 예시 2개를 질문 앞에 넣습니다. |
 | `structured` | `false` / `true` | 모델이 정해진 JSON 양식으로 답합니다. 결과에 `citations`, `refused`, `missing`이 추가됩니다. |
 
-한 번에 하나만 바꿔 비교합니다. 예를 들어 `configs/experiments/generation_v2a.yaml`을
-아래처럼 만들고 `uv run python -m bid_mate.evaluation.run --config configs/experiments/generation_v2a.yaml`로
-실행합니다. 결과를 파일로 남기려면 `save_results`가 `true`여야 합니다.
+한 번에 하나만 바꿔 비교합니다. 실험 파일은 `configs/experiments/`에 있고, 결과는 `evaluation.yaml`의
+`save_results: true`를 이어받아 파일로 저장됩니다.
 
-```yaml
-base: v2_parsed.yaml
-generation:
-  prompt: v2a
-logging:
-  save_results: true
+| 순위 | 파일 | 이어받는 파일 | 바꾸는 값 | 비교 대상 |
+| --- | --- | --- | --- | --- |
+| 기준 | `v2_parsed_800.yaml` | `v2_parsed.yaml` | 800자 청킹, 문서 100개, 60문항 (G0) | |
+| 0 | `gen_oracle.yaml` | `v2_parsed_800.yaml` | `evaluation.oracle_context: true` | G0 |
+| 1 | `gen_v2a.yaml` | `v2_parsed_800.yaml` | `prompt: v2a` | G0 |
+| 2 | `gen_v2.yaml` | `gen_v2a.yaml` | `prompt: v2` | 1순위 |
+| 3 | `gen_citations.yaml` | `gen_v2.yaml` | `citations: true` | 2순위 |
+| 4 | `gen_effort_medium.yaml` | `gen_v2.yaml` | `reasoning_effort: medium` | 2순위 |
+| 5 | `gen_history.yaml` | `gen_v2.yaml` | `history_mode: messages` | 질문 재작성(R5)을 켠 2순위, 후속 질문만 |
+
+```sh
+uv run python -m bid_mate.evaluation.run --config configs/experiments/gen_v2a.yaml
 ```
+
+- 위 파일은 모두 임시 800자 청킹을 씁니다. 최종 청킹에서는 `final_g0.yaml`(G0와 같은 생성 설정)과
+  `final_g4.yaml`(3순위와 같은 생성 설정)을 비교합니다. 청킹이 다른 결과끼리는 비교하지 않습니다.
+- 60문항 결과를 채점하거나 비교할 때는 `score`와 `compare`에도
+  `--config configs/experiments/v2_parsed_800.yaml`을 붙입니다. 빼면 `evaluation.yaml`의 43문항을 읽습니다.
+- `gen_oracle.yaml`은 다른 실험이 이어받지 않습니다. 이어받으면 뒤 실험에도 정답 근거가 들어갑니다.
+- `gpt-6-luna`는 reasoning을 쓰면 `temperature`를 받지 않아 `gen_effort_medium.yaml`에서 `null`로 끕니다.
+- medium을 채택하면 `gen_history.yaml`의 `base`를 `gen_effort_medium.yaml`로 바꿉니다.
+  채택하지 않은 단계가 있으면 그다음 파일의 `base`를 마지막으로 채택한 파일로 바꿉니다.
+- `gen_citations.yaml`은 인용 목록만 저장하고 모델 요청은 2순위와 같습니다. 답변 품질 비교가 아니라
+  인용률과 검증 실패율을 볼 때 씁니다.
 
 ### 결과에 추가되는 값
 
@@ -94,8 +110,9 @@ logging:
 ### 규칙 검증
 
 `evaluation/check_answer.py`의 `check_answer(result, hits, context_format)`는 답변의 숫자가 검색된
-본문에 있는지, 인용 번호가 맞는지 무료로 확인합니다. 답변을 바꾸지 않으며 평가 실행에는 아직
-자동으로 연결하지 않았습니다.
+본문에 있는지, 인용 번호가 맞는지 무료로 확인합니다. 저장된 `contexts`를 이용해 `score.py`에서
+문항별 `verification_status`, `verify_ok`, `verification_detail`을 출력합니다. 답변과 문맥이 없거나
+검색 전용 결과면 검증 결과는 빈값입니다. 답변 원문은 변경하지 않습니다.
 
 ### 주의
 

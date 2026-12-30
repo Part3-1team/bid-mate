@@ -5,6 +5,8 @@ from typing import Any
 
 from ragas.metrics.collections import FactualCorrectness
 
+from bid_mate.generation.citations import strip_citations
+
 
 class TracedFactualCorrectness(FactualCorrectness):
     """RAGAS의 기존 계산을 사용하면서 양방향 중간 결과를 수집합니다."""
@@ -87,11 +89,13 @@ async def evaluate_factual_correctness(
         if not isinstance(value, str) or not value.strip():
             return {**record, "status": "failed", "reason": f"missing_{field}"}
 
+    response = strip_citations(item["response"]).strip()
+    if not response:
+        return {**record, "status": "failed", "reason": "missing_response"}
+
     metric = TracedFactualCorrectness(llm=judge, mode="f1")
     try:
-        result = await metric.ascore(
-            response=item["response"], reference=item["reference"]
-        )
+        result = await metric.ascore(response=response, reference=item["reference"])
     # API, 구조화 응답 파싱, 점수 계산 오류를 문항 단위로 기록합니다.
     except Exception as error:  # noqa: BLE001
         status_reason = f"scoring_error:{type(error).__name__}"

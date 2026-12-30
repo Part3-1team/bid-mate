@@ -1,15 +1,18 @@
 """저장된 평가 결과를 간단한 규칙으로 채점합니다."""
 
 import argparse
+import html
 import json
 import re
 import unicodedata
 from pathlib import Path
 from typing import Any
 
+from bid_mate.evaluation.check_answer import check_answer
 from bid_mate.evaluation.dataset import load_dataset, prepare_evaluation_rows
 from bid_mate.evaluation.key_fields import score_key_fields
-from bid_mate.evaluation.run import load_evaluation_config
+from bid_mate.evaluation.run import RETRIEVAL_ONLY_MODE, load_evaluation_config
+from bid_mate.generation.citations import CITATION
 
 # 생성 프롬프트의 고정 거절 문구도 보류 신호로 인식합니다.
 REFUSAL_PREFIXES = (
@@ -35,6 +38,12 @@ PARTIAL_SCOPE = re.compile(
 )
 ANSWER_BLOCK = re.compile(r"^(?:[-+]\s+|\d+[.)]\s+)")
 TABLE_SEPARATOR = re.compile(r"\|[|:\-\s]+\|")
+# 새 파싱(HWP v2·PDF 15차)의 표·제목 기호. 근거 채점에서 strip_markup을 켜면 뺍니다.
+# `<보고서>`처럼 꺾쇠를 쓴 본문까지 지우지 않도록 파서가 쓰는 태그 이름만 적습니다.
+HTML_TAG = re.compile(
+    r"</?(?:table|thead|tbody|tr|td|th|br|u|sub|sup)(?:\s[^<>]*)?/?>", re.IGNORECASE
+)
+MARKUP_SYMBOLS = re.compile(r"\*\*|[|#<>]")
 
 # 평가셋 문항을 묶는 필드입니다. 예: 기존 문항 "v1", 추가 문항 "v2_added".
 SUBSET_FIELD = "subset"
@@ -74,16 +83,23 @@ def _json_list(value: Any) -> list:
     return json.loads(value)
 
 
-def normalize_for_match(text: str) -> str:
+def normalize_for_match(text: str, strip_markup: bool = False) -> str:
     """근거 포함 판정용으로 유니코드 형태를 맞추고 공백·줄바꿈을 모두 없앱니다.
 
     파서마다 다른 줄바꿈·띄어쓰기 차이로 근거를 놓치지 않게 하기 위함이며,
     청킹 실험 노트북(02_chunking_experiment)과 같은 기준입니다.
+    `strip_markup`이면 표·제목 기호(HTML 태그, `|`, `#`, `**`)도 뺍니다. 정답 근거는
+    표가 줄글로 풀린 이전 파싱에서 뽑아서, 기호가 끼면 같은 내용도 못 찾기 때문입니다.
+    새 파싱은 본문의 `<`, `>`, `&`를 `&lt;`처럼 저장하기도 해서, 태그를 뺀 뒤 원래
+    글자로 되돌리고 꺾쇠는 양쪽에서 모두 뺍니다.
     """
-    return "".join(unicodedata.normalize("NFKC", str(text)).split())
+    text = unicodedata.normalize("NFKC", str(text))
+    if strip_markup:
+        text = MARKUP_SYMBOLS.sub("", html.unescape(HTML_TAG.sub("", text)))
+    return "".join(text.split())
 
 
-def parse_evidence_quotes(item: dict) -> list[str]:
+def parse_evidence_quotes(item: dict, strip_markup: bool = False) -> list[str]:
     """채점에 쓸 정답 근거 문장을 읽습니다.
 
     검수 근거(reviewed_evidence)가 있으면 그것을 쓰고, 없으면 원문과 일치가
@@ -103,13 +119,15 @@ def parse_evidence_quotes(item: dict) -> list[str]:
 
     quotes = []
     for entry in evidence:
-        quote = normalize_for_match(entry.get("quote") or "")
+        quote = normalize_for_match(entry.get("quote") or "", strip_markup)
         if quote and quote not in quotes:
             quotes.append(quote)
     return quotes
 
 
-def score_evidence(quotes: list[str], contexts: list[str]) -> dict:
+def score_evidence(
+    quotes: list[str], contexts: list[str], strip_markup: bool = False
+) -> dict:
     """검색된 청크(순위순)에 정답 근거 문장이 들어 있는지로 근거 지표를 계산합니다.
 
     - evidence_recall: 검색된 근거 문장 수 / 전체 근거 문장 수
@@ -117,7 +135,7 @@ def score_evidence(quotes: list[str], contexts: list[str]) -> dict:
     - evidence_mrr: 근거 문장이 처음 들어 있는 청크 순위의 역수 (없으면 0)
     근거 문장이 청크 경계에서 잘리면 찾지 못한 것으로 셉니다.
     """
-    texts = [normalize_for_match(context) for context in contexts]
+    texts = [normalize_for_match(context, strip_markup) for context in contexts]
     found = [quote for quote in quotes if any(quote in text for text in texts)]
     first_rank = next(
         (
@@ -141,7 +159,10 @@ def classify_abstention(response: Any, status: str | None = None) -> str:
     if not isinstance(response, str) or not response.strip():
         return "빈 응답"
 
-    text = re.sub(r"【[^】]*】", "", response).replace("*", "")
+    # "…입니다.[1] …없습니다."처럼 마침표에 인용 번호가 붙으면 두 문장이 하나로 읽혀
+    # 부분 답변이 거절로 분류됩니다. 문장을 나누기 전에 번호를 빈칸으로 바꿉니다.
+    text = CITATION.sub(" ", response)
+    text = re.sub(r"【[^】]*】", "", text).replace("*", "")
     text = re.sub(r"(?m)^\s*출처\s*:.*$", "", text).strip()
     if not text:
         return "빈 응답"
@@ -276,7 +297,7 @@ def group_by_subset(rows: list[dict]) -> dict[str, list[dict]]:
     return groups
 
 
-def score_result(item: dict, result: dict) -> dict:
+def score_result(item: dict, result: dict, *, strip_markup: bool = False) -> dict:
     """한 문항의 문서 검색, 근거 검색, 핵심 값 포함 여부와 답변·거절 행동을 확인합니다."""
     if result["status"] == "skipped":
         return {
@@ -302,19 +323,29 @@ def score_result(item: dict, result: dict) -> dict:
     else:
         source_recall = None
 
-    key_field_scores = score_key_fields(
-        item["key_fields"],
-        result.get("response"),
-        question_type=item.get("question_type"),
-        reference=item.get("answer"),
-        question=item.get("question"),
-    )
+    # 검색만 한 결과는 답변이 없으므로 답변 지표(핵심 값·답변/거절)를 매기지 않습니다.
+    # 0점이 아니라 None으로 두어 평균과 거절 집계에서 빠지게 합니다.
+    retrieval_only = result.get("mode") == RETRIEVAL_ONLY_MODE
+    if retrieval_only:
+        key_field_scores = {
+            "key_field_match": None,
+            "key_field_recall": None,
+            "key_field_review": [],
+        }
+    else:
+        key_field_scores = score_key_fields(
+            item["key_fields"],
+            result.get("response"),
+            question_type=item.get("question_type"),
+            reference=item.get("answer"),
+            question=item.get("question"),
+        )
 
     # 답변 불가 문항, 근거가 없는 문항, 검색 청크를 저장하지 않은 결과는 채점하지 않습니다.
-    quotes = parse_evidence_quotes(item)
+    quotes = parse_evidence_quotes(item, strip_markup)
     contexts = result.get("contexts")
     if item.get("llm_answerability") != "답변 불가" and quotes and contexts:
-        evidence_scores = score_evidence(quotes, contexts)
+        evidence_scores = score_evidence(quotes, contexts, strip_markup)
     else:
         evidence_scores = {
             "evidence_recall": None,
@@ -322,26 +353,67 @@ def score_result(item: dict, result: dict) -> dict:
             "evidence_mrr": None,
         }
 
+    verification = {
+        "verification_status": None,
+        "verify_ok": None,
+        "verification_detail": None,
+    }
+    response = result.get("response")
+    settings = result.get("settings") or {}
+    generation = settings.get("generation") or {}
+    context_format = generation.get("context_format", "v1")
+    if (
+        not retrieval_only
+        and isinstance(response, str)
+        and response.strip()
+        and isinstance(contexts, list)
+        and contexts
+        and all(isinstance(context, str) and context.strip() for context in contexts)
+        and context_format in {"v1", "doc_block"}
+    ):
+        detail = check_answer({"answer": response}, contexts, context_format)
+        verification = {
+            "verification_status": "검증 통과" if detail["verify_ok"] else "검증 실패",
+            "verify_ok": detail["verify_ok"],
+            "verification_detail": detail,
+        }
+
     return {
         "question_id": item["question_id"],
         "status": "completed",
         "source_recall": source_recall,
+        **verification,
         **key_field_scores,
         "expected_behavior": get_expected_behavior(item),
-        "actual_behavior": classify_abstention(
-            result.get("response"), result["status"]
-        ),
+        "actual_behavior": None
+        if retrieval_only
+        else classify_abstention(result.get("response"), result["status"]),
         **evidence_scores,
     }
+
+
+def get_strip_markup(config: dict) -> bool:
+    """근거 채점에서 표·제목 기호를 뺄지 읽습니다. 기본값은 false입니다."""
+    value = config.get("evaluation", {}).get("strip_markup", False)
+    if not isinstance(value, bool):
+        raise ValueError("evaluation.strip_markup은 true 또는 false여야 합니다.")  # noqa: TRY004
+    return value
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="평가 결과를 채점합니다.")
     parser.add_argument("result_path", type=Path, help="채점할 JSONL 결과 파일")
+    parser.add_argument(
+        "--config", type=Path, help="평가 실행에 쓴 설정 파일 (기본 evaluation.yaml)"
+    )
     args = parser.parse_args()
     result_path = args.result_path
-    # 평가 실행과 같은 평가셋을 쓰도록 configs/evaluation.yaml에서 경로를 읽습니다.
-    dataset_path = load_evaluation_config()["evaluation"]["dataset_path"]
+    # 평가 실행과 같은 평가셋·채점 기준을 쓰도록 설정 파일에서 읽습니다.
+    config = (
+        load_evaluation_config(args.config) if args.config else load_evaluation_config()
+    )
+    dataset_path = config["evaluation"]["dataset_path"]
+    strip_markup = get_strip_markup(config)
 
     # run.py와 같은 방식으로 검수본 형식(case_id, turn_id)을 실행용 문항으로 바꿉니다.
     dataset = prepare_evaluation_rows(load_dataset(dataset_path))
@@ -351,7 +423,7 @@ def main() -> None:
     scores = []
     for result in results:
         item = items_by_id[result["question_id"]]
-        score = score_result(item, result)
+        score = score_result(item, result, strip_markup=strip_markup)
         if _subset_name(item.get(SUBSET_FIELD)):
             score[SUBSET_FIELD] = item[SUBSET_FIELD]
         scores.append(score)
