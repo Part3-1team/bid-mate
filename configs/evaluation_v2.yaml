@@ -99,5 +99,7 @@ evaluation:
   dataset_path: data/raw/evaluation/evaluation_v2_review_final.jsonl
   output_dir: outputs
   judge_model: gpt-6-luna
+  # 새 파싱은 표 기호가 있어 기호를 빼고 근거를 채점합니다.
+  strip_markup: true
 logging:
   save_results: true
