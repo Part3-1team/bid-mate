@@ -1,8 +1,103 @@
-"""인덱스에서 질문과 가까운 청크를 찾습니다."""
+"""인덱스에서 질문과 가까운 청크를 찾습니다.
 
+`retrieval` 설정은 모두 생략할 수 있고, 생략하면 기존과 같은 FAISS 유사도 검색
+상위 `top_k`개를 반환합니다.
+
+- `top_k`: 생성 단계에 넘기는 청크 수
+- `fetch_k`: 다시 고르기 전에 가져올 후보 수 (기본 `top_k`). `diversity`에서 씁니다
+- `mode`: `dense`(기본, 벡터 유사도) / `bm25`(단어 일치) / `hybrid`(두 방식의 후보
+  `fetch_k`개씩을 순위로 합침)
+- `diversity`: `none`(기본) / `mmr` / `per_doc_limit` / `per_doc_search`
+  - `mmr`: 후보 `fetch_k`개에서 서로 덜 비슷한 청크를 고릅니다 (`mmr_lambda`, 기본 0.5)
+  - `per_doc_limit`: 후보 `fetch_k`개에서 문서당 `max_chunks_per_doc`개(기본 2)까지만 남깁니다
+  - `per_doc_search`: 후보에 나온 문서 `max_docs`개(기본 3)마다 그 문서 안에서 따로 검색해
+    문서당 `max_chunks_per_doc`개씩 모은 뒤 점수 순으로 `top_k`개를 고릅니다
+- `rrf_k`(기본 60), `dense_weight`(기본 0.5): `hybrid`에서 순위를 합칠 때 씁니다
+"""
+
+import math
+from dataclasses import dataclass
 from typing import Any
 
 from langchain_community.vectorstores import FAISS
+from langchain_core.documents import Document
+
+from bid_mate.retrieval.bm25 import get_bm25_index
+
+MODES = ("dense", "bm25", "hybrid")
+DIVERSITY_MODES = ("none", "mmr", "per_doc_limit", "per_doc_search")
+
+ScoredDocument = tuple[Document, float]
+
+
+@dataclass(frozen=True)
+class RetrievalOptions:
+    """검증한 검색 설정입니다. 값이 없으면 기존 동작과 같은 기본값을 씁니다."""
+
+    top_k: int
+    fetch_k: int
+    mode: str = "dense"
+    diversity: str = "none"
+    mmr_lambda: float = 0.5
+    max_chunks_per_doc: int = 2
+    max_docs: int = 3
+    rrf_k: int = 60
+    dense_weight: float = 0.5
+
+
+def get_retrieval_options(config: dict[str, Any]) -> RetrievalOptions:
+    """`retrieval` 설정을 읽고 검증합니다. 잘못된 값은 원인을 알리는 오류로 멈춥니다."""
+    retrieval = config["retrieval"]
+    top_k = _positive_int(retrieval, "top_k", None)
+    fetch_k = _positive_int(retrieval, "fetch_k", top_k)
+    if fetch_k < top_k:
+        raise ValueError("retrieval.fetch_k는 top_k 이상이어야 합니다.")
+    mode = _choice(retrieval, "mode", MODES, "dense")
+    diversity = _choice(retrieval, "diversity", DIVERSITY_MODES, "none")
+    if mode != "dense" and diversity != "none":
+        # 한 번에 하나만 바꿔 비교하기 위해 두 설정을 함께 쓰지 않습니다.
+        raise ValueError(
+            "retrieval.mode와 retrieval.diversity는 함께 바꿀 수 없습니다."
+        )
+    return RetrievalOptions(
+        top_k=top_k,
+        fetch_k=fetch_k,
+        mode=mode,
+        diversity=diversity,
+        mmr_lambda=_unit_float(retrieval, "mmr_lambda", 0.5),
+        max_chunks_per_doc=_positive_int(retrieval, "max_chunks_per_doc", 2),
+        max_docs=_positive_int(retrieval, "max_docs", 3),
+        rrf_k=_positive_int(retrieval, "rrf_k", 60),
+        dense_weight=_unit_float(retrieval, "dense_weight", 0.5),
+    )
+
+
+def _positive_int(section: dict[str, Any], name: str, default: int | None) -> int:
+    value = section.get(name, default)
+    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+        raise ValueError(f"retrieval.{name}는 1 이상의 정수여야 합니다.")
+    return value
+
+
+def _unit_float(section: dict[str, Any], name: str, default: float) -> float:
+    value = section.get(name, default)
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or not 0 <= value <= 1
+    ):
+        raise ValueError(f"retrieval.{name}는 0 이상 1 이하 숫자여야 합니다.")
+    return float(value)
+
+
+def _choice(
+    section: dict[str, Any], name: str, choices: tuple[str, ...], default: str
+) -> str:
+    value = section.get(name, default)
+    if value not in choices:
+        raise ValueError(f"retrieval.{name}는 {', '.join(choices)} 중 하나여야 합니다.")
+    return value
 
 
 def retrieve_documents(
@@ -13,17 +108,156 @@ def retrieve_documents(
     if not query:
         return {"query": query, "hits": []}
 
-    found = store.similarity_search_with_score(query, k=config["retrieval"]["top_k"])
+    options = get_retrieval_options(config)
+    found = _search(query, store, options)
     hits = [
         {
             "rank": rank,
             "chunk_id": document.metadata["chunk_id"],
             "document_id": document.metadata["document_id"],
             "text": document.page_content,
-            # FAISS 값은 거리이므로, 클수록 관련 있도록 부호를 바꿉니다.
-            "score": -float(distance),
+            "score": score,
             "metadata": dict(document.metadata),
         }
-        for rank, (document, distance) in enumerate(found, 1)
+        for rank, (document, score) in enumerate(found, 1)
     ]
     return {"query": query, "hits": hits}
+
+
+def _search(
+    query: str, store: FAISS, options: RetrievalOptions
+) -> list[ScoredDocument]:
+    """설정에 맞는 방식으로 찾고, 클수록 관련 있는 점수와 함께 반환합니다."""
+    if options.mode != "dense":
+        return _search_with_bm25(query, store, options)
+    if options.diversity == "none":
+        # 기본값은 기존 코드와 같은 호출입니다. FAISS 값은 거리이므로 부호를 바꿉니다.
+        found = store.similarity_search_with_score(query, k=options.top_k)
+        return [(document, -float(distance)) for document, distance in found]
+
+    embedding = store._embed_query(query)
+    if options.diversity == "mmr":
+        found = store.max_marginal_relevance_search_with_score_by_vector(
+            embedding,
+            k=options.top_k,
+            fetch_k=options.fetch_k,
+            lambda_mult=options.mmr_lambda,
+        )
+        return [(document, -float(distance)) for document, distance in found]
+
+    candidates = _dense_by_vector(store, embedding, options.fetch_k)
+    if options.diversity == "per_doc_limit":
+        return limit_per_document(candidates, options.top_k, options.max_chunks_per_doc)
+
+    document_ids = list(
+        dict.fromkeys(document.metadata["document_id"] for document, _ in candidates)
+    )[: options.max_docs]
+    merged = [
+        found
+        for document_id in document_ids
+        for found in _search_in_document_by_vector(
+            store, embedding, document_id, options.max_chunks_per_doc
+        )
+    ]
+    merged.sort(key=lambda pair: pair[1], reverse=True)
+    return _dedupe(merged)[: options.top_k]
+
+
+def _dense_by_vector(
+    store: FAISS, embedding: list[float], k: int, filter: dict | None = None
+) -> list[ScoredDocument]:
+    # 필터를 쓰면 FAISS가 후보 fetch_k개를 먼저 찾은 뒤 거르므로, 전체를 후보로 둡니다.
+    found = store.similarity_search_with_score_by_vector(
+        embedding, k=k, filter=filter, fetch_k=store.index.ntotal
+    )
+    return [(document, -float(distance)) for document, distance in found]
+
+
+def _search_in_document_by_vector(
+    store: FAISS, embedding: list[float], document_id: str, k: int
+) -> list[ScoredDocument]:
+    return _dense_by_vector(store, embedding, k, filter={"document_id": document_id})
+
+
+def search_in_document(
+    query: str, store: FAISS, document_id: str, k: int
+) -> list[ScoredDocument]:
+    """한 문서 안에서만 질문과 가까운 청크 k개를 찾습니다.
+
+    R3 문서별 검색과 R4 메타데이터 필터(질문에서 찾은 문서로 범위 좁히기)가 함께 씁니다.
+    문서에 청크가 k개보다 적으면 있는 만큼만 반환합니다.
+    """
+    return _search_in_document_by_vector(
+        store, store._embed_query(query), document_id, k
+    )
+
+
+def limit_per_document(
+    candidates: list[ScoredDocument], top_k: int, max_per_document: int
+) -> list[ScoredDocument]:
+    """점수 순 후보에서 문서당 청크 수를 제한하며 top_k개를 채웁니다."""
+    counts: dict[str, int] = {}
+    selected = []
+    for document, score in _dedupe(candidates):
+        document_id = document.metadata["document_id"]
+        if counts.get(document_id, 0) >= max_per_document:
+            continue
+        counts[document_id] = counts.get(document_id, 0) + 1
+        selected.append((document, score))
+        if len(selected) == top_k:
+            break
+    return selected
+
+
+def _dedupe(found: list[ScoredDocument]) -> list[ScoredDocument]:
+    """같은 청크가 여러 번 나오면 처음(점수가 높은) 것만 남깁니다."""
+    seen = set()
+    unique = []
+    for document, score in found:
+        chunk_id = document.metadata["chunk_id"]
+        if chunk_id not in seen:
+            seen.add(chunk_id)
+            unique.append((document, score))
+    return unique
+
+
+def reciprocal_rank_fusion(
+    ranked_lists: list[list[ScoredDocument]],
+    weights: list[float],
+    k: int = 60,
+) -> list[ScoredDocument]:
+    """여러 검색 결과의 순위를 RRF로 합칩니다. 점수는 가중치 / (k + 순위)의 합입니다.
+
+    원래 점수의 단위가 달라도(벡터 거리, BM25 점수) 순위만 쓰므로 바로 합칠 수 있습니다.
+    점수가 같으면 먼저 나온 결과를 앞에 둡니다.
+    """
+    if len(ranked_lists) != len(weights):
+        raise ValueError("검색 결과 목록과 가중치 수가 같아야 합니다.")
+    scores: dict[str, float] = {}
+    documents: dict[str, Document] = {}
+    for weight, ranked in zip(weights, ranked_lists, strict=True):
+        for rank, (document, _) in enumerate(_dedupe(ranked), 1):
+            chunk_id = document.metadata["chunk_id"]
+            scores[chunk_id] = scores.get(chunk_id, 0.0) + weight / (k + rank)
+            documents.setdefault(chunk_id, document)
+    return sorted(
+        ((documents[chunk_id], score) for chunk_id, score in scores.items()),
+        key=lambda pair: pair[1],
+        reverse=True,
+    )
+
+
+def _search_with_bm25(
+    query: str, store: FAISS, options: RetrievalOptions
+) -> list[ScoredDocument]:
+    """BM25 단독 또는 dense + BM25 순위 합치기(R1)입니다."""
+    bm25 = get_bm25_index(store).search(query, options.fetch_k)
+    if options.mode == "bm25":
+        return bm25[: options.top_k]
+    dense = _dense_by_vector(store, store._embed_query(query), options.fetch_k)
+    fused = reciprocal_rank_fusion(
+        [dense, bm25],
+        [options.dense_weight, 1 - options.dense_weight],
+        k=options.rrf_k,
+    )
+    return fused[: options.top_k]

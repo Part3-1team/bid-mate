@@ -1,0 +1,7 @@
+# 1순위: 거절·부분 답변 규칙만 더합니다. 기준은 v2_parsed_800.yaml(G0)입니다.
+# Abstention Recall과 Balanced Accuracy를 비교합니다.
+# reasoning_effort medium을 채택하면 base를 gen_effort_medium.yaml로 바꿉니다.
+base: v2_parsed_800.yaml
+
+generation:
+  prompt: v2a

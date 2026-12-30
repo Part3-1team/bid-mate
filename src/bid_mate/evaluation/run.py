@@ -8,13 +8,15 @@ from typing import Any
 
 from bid_mate.config import ROOT, load_config, should_save_results
 from bid_mate.evaluation.dataset import load_dataset, prepare_evaluation_rows
+from bid_mate.evaluation.oracle import build_oracle_hits
 from bid_mate.generation.cost import estimate_cost
 from bid_mate.pipeline import answer_question, prepare_index, retrieve_for_evaluation
 from bid_mate.run_records import append_record, create_run_file
 
 EVALUATION_CONFIG = ROOT / "configs" / "evaluation.yaml"
-# 결과의 mode 값입니다. 생성까지 한 결과에는 mode가 없습니다.
+# 결과의 mode 값입니다. 검색과 생성을 모두 한 결과에는 mode가 없습니다.
 RETRIEVAL_ONLY_MODE = "retrieval_only"
+ORACLE_CONTEXT_MODE = "oracle_context"
 
 
 def load_evaluation_config(path: Path = EVALUATION_CONFIG) -> dict[str, Any]:
@@ -34,6 +36,14 @@ def get_retrieval_only(config: dict[str, Any]) -> bool:
     value = config["evaluation"].get("retrieval_only", False)
     if not isinstance(value, bool):
         raise TypeError("evaluation.retrieval_only는 true 또는 false여야 합니다.")
+    return value
+
+
+def get_oracle_context(config: dict[str, Any]) -> bool:
+    """`evaluation.oracle_context`를 읽습니다. 없으면 검색한 문서로 답합니다."""
+    value = config["evaluation"].get("oracle_context", False)
+    if not isinstance(value, bool):
+        raise TypeError("evaluation.oracle_context는 true 또는 false여야 합니다.")
     return value
 
 
@@ -61,11 +71,22 @@ def main(argv: list[str] | None = None) -> None:
         raise ValueError(
             "evaluation.retrieval_only는 logging.save_results: true와 함께 써야 합니다."
         )
-    mode = RETRIEVAL_ONLY_MODE if retrieval_only else None
+    oracle_context = get_oracle_context(config)
+    if retrieval_only and oracle_context:
+        raise ValueError(
+            "evaluation.retrieval_only와 evaluation.oracle_context는 "
+            "함께 켤 수 없습니다."
+        )
+    if retrieval_only:
+        mode = RETRIEVAL_ONLY_MODE
+    elif oracle_context:
+        mode = ORACLE_CONTEXT_MODE
+    else:
+        mode = None
     mixed = {result.get("mode") for result in completed.values()} - {mode}
     if mixed:
         raise ValueError(
-            "--resume 결과와 평가 방식(검색 단독/생성)이 다릅니다. "
+            "--resume 결과와 평가 방식(검색 단독/정답 근거/생성)이 다릅니다. "
             "같은 방식의 결과만 이어서 실행할 수 있습니다."
         )
     evaluation = config["evaluation"]
@@ -80,7 +101,13 @@ def main(argv: list[str] | None = None) -> None:
     print("평가셋:", dataset_path)
     if retrieval_only:
         print("평가 방식: 검색 단독 (답변 생성 없음)")
-    store = prepare_index(config)
+    oracle_hits = {}
+    if oracle_context:
+        print("평가 방식: 정답 근거로 생성 (검색 없음)")
+        # 근거가 빠진 문항은 API를 호출하기 전에 오류로 알립니다.
+        oracle_hits = {row["question_id"]: build_oracle_hits(row) for row in rows}
+    # 정답 근거 평가는 검색하지 않으므로 인덱스가 필요 없습니다.
+    store = None if oracle_context else prepare_index(config)
     run_path = (
         create_run_file(evaluation["output_dir"] / "runs") if save_results else None
     )
@@ -116,6 +143,8 @@ def main(argv: list[str] | None = None) -> None:
                     store,
                     config,
                     history=history,
+                    # 정답 근거 평가일 때만 근거를 넘깁니다. 아니면 평소처럼 검색합니다.
+                    **({"hits": oracle_hits[question_id]} if oracle_context else {}),
                     include_details=save_results,
                     record=False,
                 )
@@ -140,8 +169,8 @@ def main(argv: list[str] | None = None) -> None:
             "sources": answer["sources"],
             "status": "completed",
         }
-        if retrieval_only:
-            result["mode"] = RETRIEVAL_ONLY_MODE
+        if mode:
+            result["mode"] = mode
 
         if save_results:
             if retrieval_only:
