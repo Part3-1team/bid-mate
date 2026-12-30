@@ -11,14 +11,18 @@ from bid_mate.evaluation import run as evaluation_run
 from bid_mate.generation.openai import _create_llm
 
 LOCAL_CONFIG = ROOT / "configs" / "experiments" / "local_a.yaml"
+API_CONFIG = ROOT / "configs" / "experiments" / "v2_parsed_800.yaml"
 
 
 def test_local_config_changes_only_embedding_and_generation() -> None:
-    local = load_config(LOCAL_CONFIG)
-    evaluation = evaluation_run.load_evaluation_config()
+    # A·B를 같은 조건에서 비교하려면 모델 말고는 B(API) 설정과 같아야 합니다.
+    local = evaluation_run.load_evaluation_config(LOCAL_CONFIG)
+    api = evaluation_run.load_evaluation_config(API_CONFIG)
 
-    for name in ("data", "chunking", "retrieval"):
-        assert local[name] == evaluation[name]
+    for name in ("data", "chunking", "retrieval", "evaluation"):
+        assert local[name] == api[name]
+    for name in ("prompt", "temperature", "seed"):
+        assert local["generation"][name] == api["generation"][name]
     assert local["embedding"]["provider"] == "local"
     assert local["generation"]["provider"] == "local"
 
@@ -31,7 +35,7 @@ def test_local_llm_uses_local_server_without_real_key(monkeypatch) -> None:
     assert llm.openai_api_key.get_secret_value() == "EMPTY"
     assert llm.reasoning_effort is None
     assert llm.extra_body == {"chat_template_kwargs": {"enable_thinking": False}}
-    assert (llm.temperature, llm.seed, llm.max_tokens) == (0, 42, 4096)
+    assert (llm.temperature, llm.seed, llm.max_tokens) == (0, 42, 2048)
 
 
 def test_openai_llm_keeps_existing_options(monkeypatch) -> None:

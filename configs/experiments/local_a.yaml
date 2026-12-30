@@ -1,6 +1,8 @@
 # 시나리오 A: 임베딩과 생성을 GCP VM의 GPU에서 로컬 모델로 실행합니다.
-# 아래에 없는 값(문서 목록, 청킹, top_k 등)은 evaluation.yaml과 baseline.yaml을 그대로 씁니다.
-base: ../evaluation.yaml
+# 아래에 없는 값(파싱 DB, 문서 100개, 60문항 평가셋, 청킹, top_k, 프롬프트 등)은 base를 그대로 씁니다.
+# A·B를 비교할 때 B는 base 파일로 돌린 결과입니다. 지금 base의 B는 Generation 기준선(G0)입니다.
+# 최종 구성이 정해지면 base만 그 설정 파일로 바꾸고, B도 같은 파일로 돌린 결과와 비교합니다.
+base: v2_parsed_800.yaml
 
 embedding:
   provider: local
@@ -11,3 +13,7 @@ generation:
   model: Qwen/Qwen3-8B
   base_url: http://localhost:8010/v1   # vLLM 서버 주소
   enable_thinking: false               # Qwen3의 생각 과정 출력을 끕니다
+  # 로컬 모델은 입력과 답변을 합쳐 8,192토큰까지입니다(vLLM --max-model-len).
+  # 4,096이면 top_k 10에서 60문항 중 43문항의 입력이 남은 길이를 넘어 실행이 멈춥니다.
+  # 지금까지 가장 긴 API 답변은 1,000토큰 미만이라 답변이 잘릴 가능성은 작습니다.
+  max_tokens: 2048
