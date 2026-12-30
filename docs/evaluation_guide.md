@@ -120,7 +120,7 @@ evaluation:
 uv run python -m bid_mate.evaluation.run --config configs/experiments/ret_baseline.yaml
 ```
 
-- 검색 질문은 생성 평가와 같습니다(`bid_mate.pipeline.build_search_query`). 후속 질문은 앞 질문을 이어 붙여 검색하고, 앞 답변은 쓰지 않습니다.
+- 검색 질문은 생성 평가와 같습니다(`bid_mate.pipeline.build_search_query`). 후속 질문은 앞 질문을 이어 붙여 검색하고, 앞 답변은 쓰지 않습니다. `retrieval.query_rewrite: llm`이면 후속 질문만 LLM으로 완전한 질문으로 바꿔 검색하며, 바꾼 질문·시간·비용을 결과의 `rewrite`에 남깁니다.
 - 결과에는 `mode: "retrieval_only"`, 빈 답변(`response: null`), 검색 청크(`contexts`), 출처(`sources`·`ranked_sources`), 검색 시간(`retrieval_seconds`)이 저장됩니다. 출처 이름은 생성 평가와 같은 형식이라 문서 지표가 그대로 계산됩니다.
 - 채점은 기존 채점 명령으로 합니다. 문서 지표(`source_recall`·`mrr`)와 근거 지표(`evidence_recall`·`evidence_hit`·`evidence_mrr`)만 나오고, 답변 지표(`key_field_*`, 답변·거절 판정)는 채점하지 않습니다(None).
 - 검색 청크로 채점하므로 `logging.save_results: true`가 필요합니다. `false`이면 실행 전에 오류로 알립니다.

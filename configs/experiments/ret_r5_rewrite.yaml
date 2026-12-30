@@ -1,0 +1,6 @@
+# R5 질문 재작성: 후속 질문만 LLM으로 완전한 질문으로 바꿔 검색합니다.
+# 검색 단독 평가여도 후속 질문마다 LLM을 한 번 호출합니다(60문항 중 3번).
+base: ret_r0_baseline.yaml
+
+retrieval:
+  query_rewrite: llm

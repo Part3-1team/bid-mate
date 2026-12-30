@@ -151,6 +151,7 @@ config = load_evaluation_config(ROOT / "configs/experiments/v2_parsed.yaml")
 | `fetch_k` | 정수 (`top_k`) | 다시 고르기 전에 가져올 후보 수 (`diversity`와 `hybrid`에서 사용) |
 | `diversity` | `none` / `mmr` / `per_doc_limit` / `per_doc_search` | 상위 결과가 한 문서에 몰리지 않게 고르는 방식 (`mmr_lambda`, `max_chunks_per_doc`, `max_docs`) |
 | `mode` | `dense` / `bm25` / `hybrid` | `dense`는 벡터 유사도, `bm25`는 형태소 단어 일치(`kiwipiepy`, `rank-bm25`), `hybrid`는 두 방식의 후보 `fetch_k`개씩을 RRF로 합침 (`dense_weight`, `rrf_k`) |
+| `query_rewrite` | `concat` / `llm` | 후속 질문의 검색 질문을 만드는 방법. `concat`은 앞 질문을 이어 붙이고, `llm`은 완전한 질문으로 다시 씀 (후속 질문마다 LLM 1회 호출) |
 
 실험 설정은 `configs/experiments/ret_*.yaml`에 있습니다. 모두 `ret_r0_baseline.yaml`(새 파싱, 문서 100개, 검색 단독 평가)을 이어받아 하나만 바꿉니다.
 
