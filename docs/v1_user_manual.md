@@ -148,12 +148,12 @@ generation:
 | 함수 | 상태 | 입력 → 출력 |
 |---|---|---|
 | `generate_answer(question, hits, config)` | 구현 | 검색 결과 → `answer`, `sources`, `usage`, `seconds` |
-| `build_context(hits)` | 예정 | 검색 결과 → 참고 문맥 |
-| `build_prompt(question, context)` | 예정 | 질문·문맥 → 프롬프트 |
-| `postprocess_answer(answer)` | 예정 | 답변 → 정리된 답변 |
-| `build_citations(hits)` | 예정 | 검색 결과 → 출처 목록 |
+| `build_context(hits)` | 구현 | 검색 결과 → 참고 문맥 |
+| `build_prompt(question, context)` | 구현 | 질문·문맥 → 메시지 목록 |
+| `postprocess_answer(answer)` | 구현 | 답변 → 마크다운 기호를 지운 답변 |
+| `build_citations(hits)` | 구현 | 검색 결과·답변 → 인용한 출처 목록 |
 
-문맥 구성, 프롬프트, 출처 표시는 지금 `generation/openai.py` 안에서 처리합니다.
+문맥은 `generation/context.py`, 인용과 후처리는 `generation/citations.py`, 프롬프트와 모델 호출은 `generation/openai.py`에 있습니다. 실험 설정은 [생성 옵션과 프롬프트 관리](generation_config.md)를 봅니다.
 
 ### 5.4 평가 파트
 

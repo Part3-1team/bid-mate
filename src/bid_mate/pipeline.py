@@ -10,7 +10,9 @@ from langchain_community.vectorstores import FAISS
 from bid_mate.chunking.split import split_documents
 from bid_mate.config import should_save_results
 from bid_mate.embedding.openai import create_embeddings
-from bid_mate.generation.openai import _source_label, generate_answer
+from bid_mate.generation.context import source_label
+from bid_mate.generation.cost import estimate_cost
+from bid_mate.generation.openai import generate_answer, generation_features
 from bid_mate.preprocessing.parse import parse_documents
 from bid_mate.preprocessing.parsed import load_parsed_documents
 from bid_mate.retrieval.index import build_index, get_index_dir, load_index
@@ -55,15 +57,25 @@ def answer_question(
     started = time.perf_counter()
     search_query = build_search_query(question, history)
     generation_question = question
+    generation_history = None
+    history_mode = generation_features(config.get("generation", {}))["history_mode"]
     if history is not None:
         previous_question, previous_answer = history
-        generation_question = (
-            f"이전 질문: {previous_question}\n"
-            f"이전 답변: {previous_answer}\n"
-            f"후속 질문: {question}"
-        )
+        if history_mode == "messages":
+            generation_history = [history]
+        else:
+            generation_question = (
+                f"이전 질문: {previous_question}\n"
+                f"이전 답변: {previous_answer}\n"
+                f"후속 질문: {question}"
+            )
     hits = retrieve_documents(search_query, store, config)["hits"]
-    result = generate_answer(generation_question, hits, config)
+    if generation_history is None:
+        result = generate_answer(generation_question, hits, config)
+    else:
+        result = generate_answer(
+            generation_question, hits, config, history=generation_history
+        )
     if include_details:
         result["contexts"] = [hit["text"] for hit in hits]
         result["ranked_sources"] = [hit["document_id"] for hit in hits]
@@ -103,7 +115,7 @@ def retrieve_for_evaluation(
     elapsed = time.perf_counter() - started
     return {
         # 출처 이름은 생성 단계와 같은 형식이어야 source_recall 채점이 맞습니다.
-        "sources": list(dict.fromkeys(_source_label(hit) for hit in hits)),
+        "sources": list(dict.fromkeys(source_label(hit) for hit in hits)),
         "contexts": [hit["text"] for hit in hits],
         "ranked_sources": [hit["document_id"] for hit in hits],
         "retrieval_seconds": round(elapsed, 4),
@@ -135,5 +147,8 @@ def _log_run(
         ],
         "generation_seconds": result["seconds"],
         "usage": result["usage"],
+        "cost_usd": estimate_cost(result["usage"], config["generation"]),
     }
+    if "citations" in result:
+        record["citations"] = result["citations"]
     append_record(run_path, record)
