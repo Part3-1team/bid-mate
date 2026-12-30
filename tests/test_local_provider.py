@@ -11,18 +11,27 @@ from bid_mate.evaluation import run as evaluation_run
 from bid_mate.generation.openai import _create_llm
 
 LOCAL_CONFIG = ROOT / "configs" / "experiments" / "local_a.yaml"
-API_CONFIG = ROOT / "configs" / "experiments" / "v2_parsed_800.yaml"
 
 
-def test_local_config_changes_only_embedding_and_generation() -> None:
+@pytest.mark.parametrize(
+    ("local_name", "api_name"),
+    [("local_a", "final_g0"), ("local_a_g4", "final_g4")],
+)
+def test_local_config_changes_only_embedding_and_generation(
+    local_name, api_name
+) -> None:
     # A·B를 같은 조건에서 비교하려면 모델 말고는 B(API) 설정과 같아야 합니다.
-    local = evaluation_run.load_evaluation_config(LOCAL_CONFIG)
-    api = evaluation_run.load_evaluation_config(API_CONFIG)
+    local = evaluation_run.load_evaluation_config(
+        LOCAL_CONFIG.with_name(f"{local_name}.yaml")
+    )
+    api = evaluation_run.load_evaluation_config(
+        LOCAL_CONFIG.with_name(f"{api_name}.yaml")
+    )
 
     for name in ("data", "chunking", "retrieval", "evaluation"):
         assert local[name] == api[name]
-    for name in ("prompt", "temperature", "seed"):
-        assert local["generation"][name] == api["generation"][name]
+    for name in ("prompt", "temperature", "seed", "citations"):
+        assert local["generation"].get(name) == api["generation"].get(name)
     assert local["embedding"]["provider"] == "local"
     assert local["generation"]["provider"] == "local"
 
@@ -35,7 +44,8 @@ def test_local_llm_uses_local_server_without_real_key(monkeypatch) -> None:
     assert llm.openai_api_key.get_secret_value() == "EMPTY"
     assert llm.reasoning_effort is None
     assert llm.extra_body == {"chat_template_kwargs": {"enable_thinking": False}}
-    assert (llm.temperature, llm.seed, llm.max_tokens) == (0, 42, 2048)
+    # 답변 한도를 보내지 않아야 vLLM이 입력을 뺀 나머지 길이를 모두 씁니다.
+    assert (llm.temperature, llm.seed, llm.max_tokens) == (0, 42, None)
 
 
 def test_openai_llm_keeps_existing_options(monkeypatch) -> None:

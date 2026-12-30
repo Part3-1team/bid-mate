@@ -317,6 +317,10 @@ def describe_run(path: Path, results: list[dict[str, Any]]) -> dict[str, str]:
     first = completed[0] if completed else {}
     dataset = first.get("dataset") or {}
     seconds = pd.Series([row.get("latency") for row in completed], dtype=float)
+    generation = pd.Series(
+        [row.get("generation_seconds") for row in completed], dtype=float
+    )
+    usages = [row.get("usage") or {} for row in completed]
     # 답변 비용에 질문 재작성(R5) 비용을 더합니다.
     costs = [
         cost
@@ -333,8 +337,24 @@ def describe_run(path: Path, results: list[dict[str, Any]]) -> dict[str, str]:
         "코드 버전": first.get("code_version") or "-",
         "완료 문항": str(len(completed)),
         "질문당 시간(중앙값)": f"{seconds.median():.2f}초" if seconds.count() else "-",
+        "질문당 시간(평균 / 최대)": (
+            f"{seconds.mean():.2f}초 / {seconds.max():.2f}초"
+            if seconds.count()
+            else "-"
+        ),
+        "답변 생성 시간(평균)": (
+            f"{generation.mean():.2f}초" if generation.count() else "-"
+        ),
+        # 로컬 모델은 입력과 답변의 합이 한도(8,192)에 닿으면 답변이 잘립니다.
+        "답변 토큰(최대)": _max_tokens(usages, "output_tokens"),
+        "입력+답변 토큰(최대)": _max_tokens(usages, "total_tokens"),
         "LLM 비용 합계": f"${sum(costs):.4f}" if costs else "-",
     }
+
+
+def _max_tokens(usages: list[dict[str, Any]], name: str) -> str:
+    counts = [usage[name] for usage in usages if usage.get(name) is not None]
+    return f"{max(counts):,}" if counts else "-"
 
 
 def score_results(

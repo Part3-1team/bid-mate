@@ -400,6 +400,26 @@ def test_describe_run_adds_rewrite_cost_and_marks_missing_values(tmp_path):
     assert info["LLM 비용 합계"] == "$0.0120"
     assert info["결과 파일"] == f"{tmp_path.name}/run_01.jsonl"
     assert info["인덱스"] == info["코드 버전"] == info["질문당 시간(중앙값)"] == "-"
+    assert info["질문당 시간(평균 / 최대)"] == info["답변 토큰(최대)"] == "-"
+
+
+def test_describe_run_reports_time_and_longest_tokens(tmp_path):
+    rows = [
+        {
+            "status": "completed",
+            "latency": latency,
+            "generation_seconds": latency - 1,
+            "usage": {"output_tokens": output, "total_tokens": 5000 + output},
+        }
+        for latency, output in ((2.0, 100), (6.0, 1200))
+    ]
+
+    info = compare.describe_run(tmp_path / "run_01.jsonl", rows)
+
+    assert info["질문당 시간(평균 / 최대)"] == "4.00초 / 6.00초"
+    assert info["답변 생성 시간(평균)"] == "3.00초"
+    assert info["답변 토큰(최대)"] == "1,200"
+    assert info["입력+답변 토큰(최대)"] == "6,200"
 
 
 def test_index_and_code_changes_are_listed_only_when_both_recorded():
