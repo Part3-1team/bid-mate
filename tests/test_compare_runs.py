@@ -341,3 +341,33 @@ def test_compare_cli_uses_config_markup_with_dataset_override(tmp_path, monkeypa
         [str(results), str(results), "--dataset", str(dataset), "--config", str(config)]
     )
     assert seen == [(True, 1.0), (True, 1.0)]
+
+
+# ---------- 정답 문서 수·묶음 ----------
+
+
+@pytest.mark.parametrize(
+    ("question_type", "source_files", "scope"),
+    [
+        ("비교·종합형", '["a.hwp"]', "단일 문서"),
+        ("비교·종합형", '["a.hwp", "b.hwp"]', "다중 문서"),
+        ("정보 종합형", ["a.hwp", "b.hwp"], "다중 문서"),
+        ("다중 턴형", '["a.hwp"]', "대화 맥락"),
+        ("답변 불가형", '["a.hwp"]', "답변 가능 여부"),
+        ("비교·종합형", "", "다중 문서"),
+    ],
+)
+def test_scope_uses_number_of_gold_documents(question_type, source_files, scope):
+    assert compare.question_scope(question_type, source_files) == scope
+
+
+def test_groups_include_subset_only_when_present():
+    rows = [
+        {**_row("Q1", "사실 추출형", 0.5), "subset": "v1"},
+        {**_row("Q2", "사실 추출형", 1.0), "subset": "v2_added"},
+    ]
+    table = compare.summarize_by_group(rows, METRICS)
+
+    assert table.loc[("묶음", "v1"), "evidence_recall"] == 0.5
+    assert table.loc[("묶음", "v2_added"), "evidence_recall"] == 1.0
+    assert "묶음" not in compare.summarize_by_group(BASE, METRICS).index.levels[0]

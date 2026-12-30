@@ -132,3 +132,25 @@ def test_score_main_reads_strip_option_from_config_file(tmp_path, monkeypatch, c
 
     assert loaded == [config_path]
     assert "'evidence_recall': 1.0" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("quote", "context"),
+    [
+        ("<별지 1> 서식 제출", "&lt;별지 1&gt; 서식 제출"),
+        ("<별지 1> 서식 제출", "<td><별지 1></td><td>서식 제출</td>"),
+        ("응답시간 < 3초", "| 응답시간 | &lt; 3초 |"),
+        ("R&D 사업", "<td>R&amp;D 사업</td>"),
+    ],
+)
+def test_strip_matches_escaped_characters(quote, context):
+    quotes = [normalize_for_match(quote, strip_markup=True)]
+
+    assert score_evidence(quotes, [context], strip_markup=True)["evidence_hit"] is True
+
+
+def test_strip_keeps_text_between_unpaired_brackets():
+    # 부등호 뒤의 본문을 태그로 보고 지우면 안 됩니다.
+    text = "응답시간 < 3초 이내<td>가용성 > 99%</td>"
+
+    assert normalize_for_match(text, strip_markup=True) == "응답시간3초이내가용성99%"

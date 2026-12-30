@@ -16,7 +16,13 @@ import pandas as pd
 from bid_mate.evaluation.dataset import load_dataset, prepare_evaluation_rows
 from bid_mate.evaluation.results import evaluate_records
 from bid_mate.evaluation.run import load_evaluation_config
-from bid_mate.evaluation.score import get_strip_markup, parse_evidence_quotes
+from bid_mate.evaluation.score import (
+    ALL_SUBSETS,
+    get_strip_markup,
+    group_by_subset,
+    parse_evidence_quotes,
+    parse_source_files,
+)
 
 # Retrieval 주 지표·보조 지표. Generation 비교에는 key_field_recall 등을 넘깁니다.
 DEFAULT_METRICS = ("evidence_recall", "evidence_mrr", "source_recall", "mrr")
@@ -24,7 +30,7 @@ MIN_NET_GAIN = 3
 MAX_WORSE_PER_TYPE = 2
 
 # 청킹 실험 노트북(02_chunking_experiment.ipynb)의 SCOPE_BY_TYPE과 같은 기준입니다.
-# 실험 보고서와 비교표의 질문 범위가 같게 나뉘도록 질문 유형으로 정합니다.
+# 정답 문서 목록이 있으면 단일·다중 문서는 문서 수로 정합니다(question_scope).
 SCOPE_BY_TYPE = {
     "사실 추출형": "단일 문서",
     "조건 확인형": "단일 문서",
@@ -36,6 +42,7 @@ SCOPE_BY_TYPE = {
     "다중 턴형": "대화 맥락",
     "답변 불가형": "답변 가능 여부",
 }
+SINGLE_SCOPE, MULTI_SCOPE = "단일 문서", "다중 문서"
 UNKNOWN_SCOPE = "미분류"
 
 IMPROVED = "좋아짐"
@@ -48,9 +55,18 @@ CHECKED_FIELDS = ("mode", "evaluation_settings", "config_file", "parsed_dbs")
 SETTING_SECTIONS = ("chunking", "embedding", "retrieval", "generation")
 
 
-def question_scope(question_type: Any) -> str:
-    """질문 유형으로 질문 범위(단일 문서·다중 문서·대화 맥락)를 정합니다."""
-    return SCOPE_BY_TYPE.get(str(question_type or "").strip(), UNKNOWN_SCOPE)
+def question_scope(question_type: Any, source_files: Any = None) -> str:
+    """질문 범위(단일 문서·다중 문서·대화 맥락)를 정합니다.
+
+    단일·다중 문서는 정답 문서 수로 나눕니다. 추가 문항의 비교·종합형처럼 유형은
+    다중 문서인데 정답 문서가 1개인 문항이 있기 때문입니다. 정답 문서를 모르면
+    질문 유형으로 정합니다.
+    """
+    scope = SCOPE_BY_TYPE.get(str(question_type or "").strip(), UNKNOWN_SCOPE)
+    names = set(parse_source_files(source_files)) if source_files else set()
+    if scope in (SINGLE_SCOPE, MULTI_SCOPE) and names:
+        return MULTI_SCOPE if len(names) > 1 else SINGLE_SCOPE
+    return scope
 
 
 def is_follow_up(row: dict[str, Any]) -> bool:
@@ -107,7 +123,10 @@ def compare_runs(
         row = {
             "question_id": question_id,
             "question_type": base.get("question_type", ""),
-            "scope": question_scope(base.get("question_type")),
+            "scope": question_scope(
+                base.get("question_type"), base.get("source_files")
+            ),
+            "subset": base.get("subset"),
             "follow_up": is_follow_up(base),
             "found_base": found_evidence(base),
             "found_new": found_evidence(new),
@@ -186,19 +205,24 @@ def summarize_by_group(
     *,
     exclude_follow_ups: bool = False,
 ) -> pd.DataFrame:
-    """전체·질문 범위별·질문 유형별 지표 평균과 채점 문항 수를 반환합니다."""
+    """전체·묶음(subset)별·범위별·유형별 지표 평균과 채점 문항 수를 반환합니다."""
     selected = [
         {
             **{metric: _value(row, metric) for metric in metrics},
-            "scope": question_scope(row.get("question_type")),
+            "scope": question_scope(row.get("question_type"), row.get("source_files")),
+            "subset": row.get("subset"),
             "question_type": row.get("question_type") or UNKNOWN_SCOPE,
         }
         for row in rows
         if not (exclude_follow_ups and is_follow_up(row))
     ]
-    frame = pd.DataFrame(selected, columns=[*metrics, "scope", "question_type"])
+    frame = pd.DataFrame(
+        selected, columns=[*metrics, "scope", "question_type", "subset"]
+    )
     frame[list(metrics)] = frame[list(metrics)].astype(float)
     groups = [("전체", "전체", frame)]
+    # 평가셋에 subset이 없으면 묶음 줄은 생기지 않습니다.
+    groups += [("묶음", name, group) for name, group in frame.groupby("subset")]
     groups += [("범위", name, group) for name, group in frame.groupby("scope")]
     groups += [("유형", name, group) for name, group in frame.groupby("question_type")]
     table = []
@@ -332,6 +356,11 @@ def main(argv: list[str] | None = None) -> None:
     with pd.option_context("display.width", 200, "display.max_columns", None):
         print("\n## 채택 기준 (문항별 비교)")
         print(summarize_comparison(compared, metrics).to_string())
+        # 기존 문항과 추가 문항의 결과가 서로 반대인지 볼 수 있도록 나눠서도 셉니다.
+        for name, group in group_by_subset(compared).items():
+            if name != ALL_SUBSETS:
+                print(f"\n### {name} ({len(group)}문항)")
+                print(summarize_comparison(group, metrics).to_string())
         print("\n찾은 근거 문장 수:", found_evidence_total(compared))
         for label, rows in (("기준", base_rows), ("비교", new_rows)):
             print(f"\n## {label} 지표 (전체·범위별·유형별)")
