@@ -1,0 +1,9 @@
+# R4 문서별 검색: 후보 20개에 나온 문서 3개마다 그 문서 안에서 다시 검색해
+# 문서당 2개씩 모은 뒤 점수 순으로 5개를 고릅니다. 다중 문서 질문을 겨냥합니다.
+base: ret_r0_baseline.yaml
+
+retrieval:
+  diversity: per_doc_search
+  fetch_k: 20
+  max_docs: 3
+  max_chunks_per_doc: 2
