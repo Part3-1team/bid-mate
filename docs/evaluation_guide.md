@@ -307,7 +307,7 @@ uv run python -m bid_mate.evaluation.run --config configs/evaluation_v2.yaml
 공통 질문의 정답 문서가 많으면 현재 `top_k: 5`에서 전체 출처 재현율에 한계가
 있으므로 질문과 검색 조건을 함께 검토합니다.
 
-추가 평가 설정은 `data/index/parsed_hwp_96_v2.sqlite`의 HWP 본문 88개와 원본 ZIP의 PDF 2개를 사용합니다. HWP 파일명과 SHA-256을 원본과 대조하며, 파싱 실패 또는 본문 누락은 중단하고 부분 파싱은 경고합니다. HWP 본문은 섹션 단위이므로 원본 PDF 페이지로 간주하지 않습니다. 원본 ZIP·SQLite·기본 평가 설정이 달라지면 문서 범위와 파싱 품질을 다시 확인합니다. SQLite의 내용이 바뀌면 별도 인덱스를 만듭니다. SQLite 데이터는 로컬에서 관리합니다.
+추가 평가와 v3 통합 평가는 `data/index/parsing_data_1228/files/`의 HWP·PDF SQLite를 공통 `data.parsed_dbs` 로더로 읽습니다. PDF는 공통 로더의 GFM 본문을 사용하므로 이전 v2·v3 실행과 파싱 조건이 달라집니다. 결과 비교 시 데이터·파싱 조건을 기록하고 이전 결과와 구분하세요. SQLite는 로컬에서 관리하고 동일한 파일을 별도로 공유합니다. `save_results`는 평가 실행 결과 저장 여부입니다. 노트북에서 `RUN_RAGAS = False`여도 새 답변 생성과 인덱싱은 API를 호출합니다.
 
 추가 평가 노트북은 기본 `answer_review_final.csv`와 같은 18개 열의
 `data/raw/evaluation/evaluation_v2_review.csv`를 검수 입력으로 사용합니다.

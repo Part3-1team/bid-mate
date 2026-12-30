@@ -1,10 +1,8 @@
 """ZIP 안의 HWP·PDF를 읽어 페이지 단위 문서 목록으로 만듭니다."""
 
-import hashlib
 import io
 import logging
 import shutil
-import sqlite3
 import tempfile
 import unicodedata
 import zipfile
@@ -13,8 +11,6 @@ from typing import Any
 
 from langchain_community.document_loaders import PyPDFLoader
 from pypdf import PdfReader
-
-from bid_mate.config import ROOT
 
 logger = logging.getLogger(__name__)
 
@@ -29,89 +25,14 @@ def parse_documents(config: dict[str, Any]) -> list[dict[str, Any]]:
             data["zip_path"], data.get("selected_files") or [], Path(temp_dir)
         )
         documents = []
-        sqlite_path = data.get("parsed_sqlite_path")
-        hwp_paths = [path for path in paths if path.suffix.lower() == ".hwp"]
-        if sqlite_path and hwp_paths:
-            database = Path(sqlite_path)
-            if not database.is_absolute():
-                database = ROOT / database
-            documents.extend(_load_parsed_hwp(database, hwp_paths))
         for path in paths:
             if path.suffix.lower() == ".pdf":
-                pages = _load_pdf(path)
-                if not any(page["text"].strip() for page in pages):
-                    raise ValueError(
-                        f"PDF에서 텍스트를 추출하지 못했습니다: {path.name}"
-                    )
-                documents.extend(pages)
-            elif not sqlite_path:
+                documents.extend(_load_pdf(path))
+            else:
                 documents.extend(_load_hwp(path))
 
     if not documents:
         raise ValueError("문서에서 텍스트를 추출하지 못했습니다.")
-    return documents
-
-
-def _load_parsed_hwp(database: Path, paths: list[Path]) -> list[dict[str, Any]]:
-    """검수된 SQLite 본문을 원본 파일 해시와 대조해 섹션 단위로 읽습니다."""
-    if not database.is_file():
-        raise FileNotFoundError(f"파싱 데이터베이스가 없습니다: {database}")
-    documents = []
-    with sqlite3.connect(f"{database.resolve().as_uri()}?mode=ro", uri=True) as conn:
-        rows = conn.execute(
-            "SELECT document_id, source_sha256, status, message FROM documents"
-        ).fetchall()
-        by_name = {}
-        for document_id, digest, status, message in rows:
-            name = _normalize(document_id)
-            try:
-                decoded = _normalize(document_id.encode("cp437").decode("utf-8"))
-            except UnicodeError:
-                decoded = name
-            for key in {name, decoded}:
-                if key in by_name and by_name[key][0] != document_id:
-                    raise ValueError(f"파싱 데이터에 중복 파일명이 있습니다: {key}")
-                by_name[key] = (document_id, digest, status, message)
-        for path in paths:
-            name = _normalize(path.name)
-            entry = by_name.get(name)
-            if entry is None:
-                raise ValueError(f"파싱 데이터에 문서가 없습니다: {name}")
-            document_id, expected_hash, status, message = entry
-            with path.open("rb") as file:
-                actual_hash = hashlib.file_digest(file, "sha256").hexdigest()
-            if actual_hash != expected_hash:
-                raise ValueError(f"파싱 데이터와 원본 문서의 해시가 다릅니다: {name}")
-            if status not in {"success", "partial"}:
-                raise ValueError(f"파싱되지 않은 문서입니다: {name} ({status})")
-            if status == "partial":
-                logger.warning("부분 파싱 문서: %s (%s)", name, message)
-            units = conn.execute(
-                "SELECT location_type, location, text FROM units "
-                "WHERE document_id = ? ORDER BY unit_index",
-                (document_id,),
-            ).fetchall()
-            usable = [
-                (kind, location, text)
-                for kind, location, text in units
-                if isinstance(text, str) and text.strip()
-            ]
-            if not usable:
-                raise ValueError(f"파싱 데이터에 본문이 없습니다: {name}")
-            for kind, location, text in usable:
-                if kind != "section" or not isinstance(location, int) or location < 1:
-                    raise ValueError(f"지원하지 않는 HWP 근거 위치입니다: {name}")
-                documents.append(
-                    {
-                        "document_id": name,
-                        "text": text,
-                        "metadata": {
-                            "source": name,
-                            "location_type": "section",
-                            "location": location,
-                        },
-                    }
-                )
     return documents
 
 

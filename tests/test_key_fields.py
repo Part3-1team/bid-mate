@@ -349,3 +349,23 @@ def test_phase_scopes_for_table_prose_and_swapped_periods():
         assert result["key_field_match"] is False
         details = {d["field"]: d["status"] for d in result["key_field_details"]}
         assert details["1차기간"] == details["2차기간"] == "incorrect"
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        "공동수급은 모두 불허되는 것은 아닙니다.",
+        "공동수급은 불허되지 않습니다.",
+        "공동수급을 불허하는 것은 아닙니다.",
+    ],
+)
+def test_negative_prohibition_does_not_match_prohibition(response):
+    score = score_key_fields("공동수급=불허", response)
+    assert score["key_field_match"] is False
+
+
+def test_plain_prohibition_still_matches():
+    assert (
+        score_key_fields("공동수급=불허", "공동수급은 불허합니다.")["key_field_match"]
+        is True
+    )

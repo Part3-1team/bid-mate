@@ -471,3 +471,16 @@ def test_additional_evaluation_config_excludes_base_documents():
     assert additional["evaluation"]["dataset_path"] == (
         ROOT / "data/raw/evaluation/evaluation_v2_review_final.jsonl"
     )
+
+
+def test_v3_uses_shared_parsed_databases_and_saves_results():
+    config = evaluation_run.load_evaluation_config(ROOT / "configs/evaluation_v3.yaml")
+    assert len(config["data"]["selected_files"]) == 100
+    assert [path.name for path in config["data"]["parsed_dbs"]] == [
+        "parsed_hwp_96_v2.sqlite",
+        "parsed_pdf_4.sqlite",
+    ]
+    assert config["evaluation"]["dataset_path"] == (
+        ROOT / "data/raw/evaluation/answer_review_v3_final.jsonl"
+    )
+    assert config["logging"]["save_results"] is True

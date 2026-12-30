@@ -1,5 +1,5 @@
 # 통합 평가: 기본 10문서 + 추가 90문서, 검수 평가셋 60문항
-# 파싱 SQLite는 v3 노트북에서 직접 읽습니다.
+# 파싱 SQLite는 공통 parsed_dbs 로더로 읽습니다.
 base: baseline.yaml
 data:
   selected_files:
@@ -103,11 +103,12 @@ data:
   - 한국한의학연구원_통합정보시스템 고도화 용역.hwp
   - 한국해양조사협회_2024년 항해용 간행물 품질관리 업무보조 시스템 구축.hwp
   - 한영대학_한영대학교 특성화 맞춤형 교육환경 구축 - 트랙운영 학사정보.hwp
-  parsed_hwp_sqlite_path: data/index/parsing_data_1228/files/parsed_hwp_96_v2.sqlite
-  parsed_pdf_sqlite_path: data/index/parsing_data_1228/files/parsed_pdf_4.sqlite
+  parsed_dbs:
+  - data/index/parsing_data_1228/files/parsed_hwp_96_v2.sqlite
+  - data/index/parsing_data_1228/files/parsed_pdf_4.sqlite
 evaluation:
   dataset_path: data/raw/evaluation/answer_review_v3_final.jsonl
   output_dir: outputs
   judge_model: gpt-6-luna
 logging:
-  save_results: false
+  save_results: true
