@@ -124,7 +124,7 @@ def test_defaults_are_filled():
     assert options.diversity == "none"
 
 
-# ---------- R4 다양성·문서별 검색 ----------
+# ---------- R3 다양성·문서별 검색 ----------
 
 
 def test_default_concentrates_on_one_document(store):
@@ -195,7 +195,7 @@ def test_limit_per_document_with_fewer_candidates_than_top_k():
     ]
 
 
-# ---------- R2 순위 합치기 ----------
+# ---------- R1 순위 합치기 ----------
 
 
 def test_reciprocal_rank_fusion_rewards_agreement():

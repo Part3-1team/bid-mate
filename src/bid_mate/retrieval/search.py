@@ -184,7 +184,7 @@ def search_in_document(
 ) -> list[ScoredDocument]:
     """한 문서 안에서만 질문과 가까운 청크 k개를 찾습니다.
 
-    R4 문서별 검색과 R3 메타데이터 필터(질문에서 찾은 문서로 범위 좁히기)가 함께 씁니다.
+    R3 문서별 검색과 R4 메타데이터 필터(질문에서 찾은 문서로 범위 좁히기)가 함께 씁니다.
     문서에 청크가 k개보다 적으면 있는 만큼만 반환합니다.
     """
     return _search_in_document_by_vector(
@@ -250,7 +250,7 @@ def reciprocal_rank_fusion(
 def _search_with_bm25(
     query: str, store: FAISS, options: RetrievalOptions
 ) -> list[ScoredDocument]:
-    """BM25 단독 또는 dense + BM25 순위 합치기(R2)입니다."""
+    """BM25 단독 또는 dense + BM25 순위 합치기(R1)입니다."""
     bm25 = get_bm25_index(store).search(query, options.fetch_k)
     if options.mode == "bm25":
         return bm25[: options.top_k]

@@ -153,7 +153,7 @@ config = load_evaluation_config(ROOT / "configs/experiments/v2_parsed.yaml")
 실험 설정은 `configs/experiments/ret_*.yaml`에 있습니다. 모두 `ret_r0_baseline.yaml`(새 파싱, 문서 100개, 검색 단독 평가)을 이어받아 하나만 바꿉니다.
 
 ```bash
-uv run python -m bid_mate.evaluation.run --config configs/experiments/ret_r4_per_doc_search.yaml
+uv run python -m bid_mate.evaluation.run --config configs/experiments/ret_r3_per_doc_search.yaml
 ```
 
 ### RAG 및 모델 실험

@@ -101,7 +101,7 @@ def test_hybrid_mode_includes_bm25_best_match(store):
 
 
 def test_r2_config_is_valid():
-    config = load_config(ROOT / "configs/experiments/ret_r2_hybrid.yaml")
+    config = load_config(ROOT / "configs/experiments/ret_r1_hybrid.yaml")
 
     options = search.get_retrieval_options(config)
 
