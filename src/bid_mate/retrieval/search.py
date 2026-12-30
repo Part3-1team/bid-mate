@@ -12,6 +12,12 @@
   - `per_doc_limit`: 후보 `fetch_k`개에서 문서당 `max_chunks_per_doc`개(기본 2)까지만 남깁니다
   - `per_doc_search`: 후보에 나온 문서 `max_docs`개(기본 3)마다 그 문서 안에서 따로 검색해
     문서당 `max_chunks_per_doc`개씩 모은 뒤 점수 순으로 `top_k`개를 고릅니다
+- `document_match`: 질문에 나온 사업명·기관명으로 문서를 찾아 범위를 좁힙니다
+  (`document_match.py`). `mode`와 함께 쓸 수 있고, 문서를 못 찾거나 `max_docs`개보다 많이
+  찾으면 전체에서 검색합니다
+  - `none`(기본) / `single`(R4): 문서를 1개 찾았을 때만 그 문서 안에서 검색합니다
+  - `multi`(R3): 2개 이상 찾았을 때만 문서마다 따로 검색해 번갈아 담습니다
+  - `all`: `single`과 `multi`를 모두 씁니다
 - `rrf_k`(기본 60), `dense_weight`(기본 0.5): `hybrid`에서 순위를 합칠 때 씁니다
 - `query_rewrite`: 후속 질문의 검색 질문을 만드는 방법. `concat`(기본, 앞 질문을 이어 붙임) /
   `llm`(완전한 질문으로 다시 씀, `rewrite.py`). 검색 전에 `pipeline.py`에서 씁니다
@@ -19,16 +25,19 @@
 
 import math
 from dataclasses import dataclass
+from itertools import zip_longest
 from typing import Any
 
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
 
 from bid_mate.retrieval.bm25 import get_bm25_index
+from bid_mate.retrieval.document_match import get_document_matcher
 
 MODES = ("dense", "bm25", "hybrid")
 DIVERSITY_MODES = ("none", "mmr", "per_doc_limit", "per_doc_search")
 QUERY_REWRITES = ("concat", "llm")
+DOCUMENT_MATCHES = ("none", "single", "multi", "all")
 
 ScoredDocument = tuple[Document, float]
 
@@ -47,6 +56,7 @@ class RetrievalOptions:
     rrf_k: int = 60
     dense_weight: float = 0.5
     query_rewrite: str = "concat"
+    document_match: str = "none"
 
 
 def get_retrieval_options(config: dict[str, Any]) -> RetrievalOptions:
@@ -63,6 +73,11 @@ def get_retrieval_options(config: dict[str, Any]) -> RetrievalOptions:
         raise ValueError(
             "retrieval.mode와 retrieval.diversity는 함께 바꿀 수 없습니다."
         )
+    document_match = _choice(retrieval, "document_match", DOCUMENT_MATCHES, "none")
+    if document_match != "none" and diversity != "none":
+        raise ValueError(
+            "retrieval.document_match와 retrieval.diversity는 함께 쓸 수 없습니다."
+        )
     return RetrievalOptions(
         top_k=top_k,
         fetch_k=fetch_k,
@@ -74,6 +89,7 @@ def get_retrieval_options(config: dict[str, Any]) -> RetrievalOptions:
         rrf_k=_positive_int(retrieval, "rrf_k", 60),
         dense_weight=_unit_float(retrieval, "dense_weight", 0.5),
         query_rewrite=_choice(retrieval, "query_rewrite", QUERY_REWRITES, "concat"),
+        document_match=document_match,
     )
 
 
@@ -133,6 +149,9 @@ def _search(
     query: str, store: FAISS, options: RetrievalOptions
 ) -> list[ScoredDocument]:
     """설정에 맞는 방식으로 찾고, 클수록 관련 있는 점수와 함께 반환합니다."""
+    document_ids = _match_documents(query, store, options)
+    if document_ids:
+        return _search_in_documents(query, store, document_ids, options)
     if options.mode != "dense":
         return _search_with_bm25(query, store, options)
     if options.diversity == "none":
@@ -166,6 +185,53 @@ def _search(
     ]
     merged.sort(key=lambda pair: pair[1], reverse=True)
     return _dedupe(merged)[: options.top_k]
+
+
+def _match_documents(query: str, store: FAISS, options: RetrievalOptions) -> list[str]:
+    """범위를 좁힐 문서 ID입니다. 빈 목록이면 전체에서 검색합니다."""
+    if options.document_match == "none":
+        return []
+    document_ids = get_document_matcher(store).find(query)
+    if len(document_ids) == 1:
+        return document_ids if options.document_match in ("single", "all") else []
+    if len(document_ids) > options.max_docs:
+        return []
+    return document_ids if options.document_match in ("multi", "all") else []
+
+
+def _search_in_documents(
+    query: str, store: FAISS, document_ids: list[str], options: RetrievalOptions
+) -> list[ScoredDocument]:
+    """문서마다 `mode`에 맞게 따로 검색하고, 문서별 1위, 2위 순으로 번갈아 담습니다."""
+    embedding = None if options.mode == "bm25" else store._embed_query(query)
+    bm25: dict[str, list[ScoredDocument]] = {name: [] for name in document_ids}
+    if options.mode != "dense":
+        index = get_bm25_index(store)
+        for document, score in index.search(query, len(index.documents)):
+            found = bm25.get(document.metadata["document_id"])
+            if found is not None and len(found) < options.fetch_k:
+                found.append((document, score))
+
+    ranked_lists = []
+    for document_id in document_ids:
+        if options.mode == "bm25":
+            ranked = bm25[document_id]
+        else:
+            ranked = _search_in_document_by_vector(
+                store, embedding, document_id, options.fetch_k
+            )
+            if options.mode == "hybrid":
+                ranked = _fuse(ranked, bm25[document_id], options)
+        ranked_lists.append(ranked)
+
+    # 1위 점수가 높은 문서부터 담습니다. 점수가 같으면 문서 이름 순입니다.
+    ranked_lists.sort(
+        key=lambda found: found[0][1] if found else -math.inf, reverse=True
+    )
+    merged = [
+        pair for row in zip_longest(*ranked_lists) for pair in row if pair is not None
+    ]
+    return merged[: options.top_k]
 
 
 def _dense_by_vector(
@@ -260,9 +326,14 @@ def _search_with_bm25(
     if options.mode == "bm25":
         return bm25[: options.top_k]
     dense = _dense_by_vector(store, store._embed_query(query), options.fetch_k)
-    fused = reciprocal_rank_fusion(
+    return _fuse(dense, bm25, options)[: options.top_k]
+
+
+def _fuse(
+    dense: list[ScoredDocument], bm25: list[ScoredDocument], options: RetrievalOptions
+) -> list[ScoredDocument]:
+    return reciprocal_rank_fusion(
         [dense, bm25],
         [options.dense_weight, 1 - options.dense_weight],
         k=options.rrf_k,
     )
-    return fused[: options.top_k]
