@@ -1,0 +1,6 @@
+# 2순위: Prompt v2 전체를 씁니다. 기준은 gen_v2a.yaml입니다.
+# Key-field EM과 Factual Correctness를 비교합니다.
+base: gen_v2a.yaml
+
+generation:
+  prompt: v2

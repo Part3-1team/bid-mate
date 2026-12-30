@@ -41,10 +41,11 @@ def load_documents(config: dict[str, Any]) -> list[dict[str, Any]]:
 
 def answer_question(
     question: str,
-    store: FAISS,
+    store: FAISS | None,
     config: dict[str, Any],
     *,
     history: tuple[str, str] | None = None,
+    hits: list[dict[str, Any]] | None = None,
     include_details: bool = False,
     run_path: Path | None = None,
     record: bool = True,
@@ -52,10 +53,11 @@ def answer_question(
     """검색하고 답변한 뒤 실행 기록을 남깁니다.
 
     평가 시에는 검색 순서와 실제 참고 청크, 전체 응답 시간을 함께 반환합니다.
+    `hits`를 넘기면 검색하지 않고 그 목록을 근거로 답합니다(빈 목록도 그대로 씁니다).
+    이때 `store`는 쓰지 않으므로 None이어도 됩니다.
     """
     save_results = should_save_results(config)
     started = time.perf_counter()
-    search_query = build_search_query(question, history)
     generation_question = question
     generation_history = None
     history_mode = generation_features(config.get("generation", {}))["history_mode"]
@@ -69,7 +71,9 @@ def answer_question(
                 f"이전 답변: {previous_answer}\n"
                 f"후속 질문: {question}"
             )
-    hits = retrieve_documents(search_query, store, config)["hits"]
+    if hits is None:
+        search_query = build_search_query(question, history)
+        hits = retrieve_documents(search_query, store, config)["hits"]
     if generation_history is None:
         result = generate_answer(generation_question, hits, config)
     else:

@@ -70,17 +70,29 @@ generation:
 | `few_shot` | `false` / `true` | 가상 사업 예시 2개를 질문 앞에 넣습니다. |
 | `structured` | `false` / `true` | 모델이 정해진 JSON 양식으로 답합니다. 결과에 `citations`, `refused`, `missing`이 추가됩니다. |
 
-한 번에 하나만 바꿔 비교합니다. 예를 들어 `configs/experiments/generation_v2a.yaml`을
-아래처럼 만들고 `uv run python -m bid_mate.evaluation.run --config configs/experiments/generation_v2a.yaml`로
-실행합니다. 결과를 파일로 남기려면 `save_results`가 `true`여야 합니다.
+한 번에 하나만 바꿔 비교합니다. 실험 파일은 `configs/experiments/`에 있고, 결과는 `evaluation.yaml`의
+`save_results: true`를 이어받아 파일로 저장됩니다.
 
-```yaml
-base: v2_parsed_800.yaml
-generation:
-  prompt: v2a
-logging:
-  save_results: true
+| 순위 | 파일 | 이어받는 파일 | 바꾸는 값 | 비교 대상 |
+| --- | --- | --- | --- | --- |
+| 기준 | `v2_parsed_800.yaml` | `v2_parsed.yaml` | 없음 (G0) | |
+| 0 | `gen_effort_medium.yaml` | `v2_parsed_800.yaml` | `reasoning_effort: medium` | G0 |
+| 0 | `gen_oracle.yaml` | `v2_parsed_800.yaml` | `evaluation.oracle_context: true` | G0 |
+| 1 | `gen_v2a.yaml` | `v2_parsed_800.yaml` | `prompt: v2a` | G0 |
+| 2 | `gen_v2.yaml` | `gen_v2a.yaml` | `prompt: v2` | 1순위 |
+| 3 | `gen_history.yaml` | `gen_v2.yaml` | `history_mode: messages` | 2순위, 후속 질문만 |
+| 4 | `gen_citations.yaml` | `gen_history.yaml` | `citations: true` | 3순위 |
+
+```sh
+uv run python -m bid_mate.evaluation.run --config configs/experiments/gen_v2a.yaml
 ```
+
+- `gen_oracle.yaml`은 다른 실험이 이어받지 않습니다. 이어받으면 뒤 실험에도 정답 근거가 들어갑니다.
+- `gpt-6-luna`는 reasoning을 쓰면 `temperature`를 받지 않아 `gen_effort_medium.yaml`에서 `null`로 끕니다.
+- medium을 채택하면 `gen_v2a.yaml`의 `base`를 `gen_effort_medium.yaml`로 바꿉니다. 뒤 실험은 자동으로
+  이어받습니다. 채택하지 않은 단계가 있으면 그다음 파일의 `base`를 마지막으로 채택한 파일로 바꿉니다.
+- `gen_citations.yaml`은 인용 목록만 저장하고 모델 요청은 3순위와 같습니다. 답변 품질 비교가 아니라
+  인용률과 검증 실패율을 볼 때 씁니다.
 
 ### 결과에 추가되는 값
 
