@@ -1,0 +1,8 @@
+# R3 문서별 검색(다중 문서 질문만): 질문에서 문서 2~3개를 찾으면 문서마다 따로 검색해
+# 번갈아 담습니다. 모든 질문에 적용하는 ret_r3_per_doc_search.yaml과 달리 단일 문서 질문은
+# 그대로입니다.
+base: ret_r0_baseline.yaml
+
+retrieval:
+  document_match: multi
+  max_docs: 3
