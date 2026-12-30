@@ -1,5 +1,5 @@
 # R1 Hybrid: dense와 BM25 순위를 RRF로 합칩니다.
-# BM25 검색기(rank-bm25·kiwipiepy) 추가가 승인되기 전에는 실행하면 오류로 멈춥니다.
+# BM25는 인덱스에 저장된 청크를 쓰므로 인덱스를 다시 만들지 않습니다. 첫 질문만 느립니다.
 base: ret_r0_baseline.yaml
 
 retrieval:

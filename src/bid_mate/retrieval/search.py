@@ -5,8 +5,8 @@
 
 - `top_k`: 생성 단계에 넘기는 청크 수
 - `fetch_k`: 다시 고르기 전에 가져올 후보 수 (기본 `top_k`). `diversity`에서 씁니다
-- `mode`: `dense`(기본) / `bm25` / `hybrid`. `bm25`·`hybrid`는 BM25 검색기를 추가한 뒤
-  쓸 수 있습니다. 지금은 순위 합치기(RRF)와 설정만 있습니다
+- `mode`: `dense`(기본, 벡터 유사도) / `bm25`(단어 일치) / `hybrid`(두 방식의 후보
+  `fetch_k`개씩을 순위로 합침)
 - `diversity`: `none`(기본) / `mmr` / `per_doc_limit` / `per_doc_search`
   - `mmr`: 후보 `fetch_k`개에서 서로 덜 비슷한 청크를 고릅니다 (`mmr_lambda`, 기본 0.5)
   - `per_doc_limit`: 후보 `fetch_k`개에서 문서당 `max_chunks_per_doc`개(기본 2)까지만 남깁니다
@@ -22,10 +22,10 @@ from typing import Any
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
 
+from bid_mate.retrieval.bm25 import get_bm25_index
+
 MODES = ("dense", "bm25", "hybrid")
 DIVERSITY_MODES = ("none", "mmr", "per_doc_limit", "per_doc_search")
-# BM25 검색기(rank-bm25·kiwipiepy)는 의존성 추가가 승인되면 넣습니다.
-BM25_AVAILABLE = False
 
 ScoredDocument = tuple[Document, float]
 
@@ -58,11 +58,6 @@ def get_retrieval_options(config: dict[str, Any]) -> RetrievalOptions:
         # 한 번에 하나만 바꿔 비교하기 위해 두 설정을 함께 쓰지 않습니다.
         raise ValueError(
             "retrieval.mode와 retrieval.diversity는 함께 바꿀 수 없습니다."
-        )
-    if mode != "dense" and not BM25_AVAILABLE:
-        raise NotImplementedError(
-            f"retrieval.mode: {mode}는 BM25 검색기(rank-bm25·kiwipiepy) 추가가 "
-            "승인된 뒤 쓸 수 있습니다. 지금은 dense만 됩니다."
         )
     return RetrievalOptions(
         top_k=top_k,
@@ -255,11 +250,8 @@ def reciprocal_rank_fusion(
 def _search_with_bm25(
     query: str, store: FAISS, options: RetrievalOptions
 ) -> list[ScoredDocument]:
-    """BM25 단독 또는 dense + BM25 순위 합치기(R1)입니다.
-
-    BM25 검색기는 의존성 승인 후 `_bm25_search`에 넣습니다. 합치는 부분은 준비돼 있습니다.
-    """
-    bm25 = _bm25_search(query, store, options.fetch_k)
+    """BM25 단독 또는 dense + BM25 순위 합치기(R1)입니다."""
+    bm25 = get_bm25_index(store).search(query, options.fetch_k)
     if options.mode == "bm25":
         return bm25[: options.top_k]
     dense = _dense_by_vector(store, store._embed_query(query), options.fetch_k)
@@ -269,12 +261,3 @@ def _search_with_bm25(
         k=options.rrf_k,
     )
     return fused[: options.top_k]
-
-
-def _bm25_search(query: str, store: FAISS, k: int) -> list[ScoredDocument]:
-    """인덱스의 청크로 BM25 검색을 합니다. (BM25 검색기 추가 전에는 쓸 수 없음)
-
-    넣을 내용: 청크 글을 형태소 단위로 나누고(kiwipiepy), rank-bm25로 점수를 매겨
-    상위 k개를 (Document, BM25 점수)로 반환합니다. 청크는 `store.docstore`에서 읽습니다.
-    """
-    raise NotImplementedError("BM25 검색기는 아직 추가되지 않았습니다.")

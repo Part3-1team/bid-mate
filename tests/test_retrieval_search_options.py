@@ -116,12 +116,6 @@ def test_invalid_options_are_rejected(retrieval, message):
         search.get_retrieval_options(_config(**retrieval))
 
 
-@pytest.mark.parametrize("mode", ["bm25", "hybrid"])
-def test_bm25_modes_wait_for_dependency_approval(mode):
-    with pytest.raises(NotImplementedError, match="승인"):
-        search.get_retrieval_options(_config(mode=mode))
-
-
 def test_defaults_are_filled():
     options = search.get_retrieval_options(_config())
 
@@ -201,7 +195,7 @@ def test_limit_per_document_with_fewer_candidates_than_top_k():
     ]
 
 
-# ---------- R1 순위 합치기 (BM25 검색기는 승인 후) ----------
+# ---------- R1 순위 합치기 ----------
 
 
 def test_reciprocal_rank_fusion_rewards_agreement():
@@ -233,12 +227,12 @@ def test_reciprocal_rank_fusion_checks_weight_count():
         search.reciprocal_rank_fusion([[]], [0.5, 0.5])
 
 
-def test_hybrid_path_fuses_dense_and_bm25_when_available(store, monkeypatch):
-    """BM25 검색기를 넣으면 이 경로가 그대로 쓰입니다."""
-    monkeypatch.setattr(search, "BM25_AVAILABLE", True)
-    monkeypatch.setattr(
-        search, "_bm25_search", lambda query, store, k: [(DOCS[6], 3.0), (DOCS[4], 2.0)]
-    )
+def test_hybrid_path_fuses_dense_and_bm25(store, monkeypatch):
+    class FakeBm25:
+        def search(self, query, k):
+            return [(DOCS[6], 3.0), (DOCS[4], 2.0)]
+
+    monkeypatch.setattr(search, "get_bm25_index", lambda store: FakeBm25())
 
     hybrid = search.retrieve_documents(
         "예산", store, _config(mode="hybrid", fetch_k=7, dense_weight=0.3)
