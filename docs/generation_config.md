@@ -75,23 +75,25 @@ generation:
 
 | 순위 | 파일 | 이어받는 파일 | 바꾸는 값 | 비교 대상 |
 | --- | --- | --- | --- | --- |
-| 기준 | `v2_parsed_800.yaml` | `v2_parsed.yaml` | 없음 (G0) | |
-| 0 | `gen_effort_medium.yaml` | `v2_parsed_800.yaml` | `reasoning_effort: medium` | G0 |
+| 기준 | `v2_parsed_800.yaml` | `v2_parsed.yaml` | 800자 청킹, 문서 100개, 60문항 (G0) | |
 | 0 | `gen_oracle.yaml` | `v2_parsed_800.yaml` | `evaluation.oracle_context: true` | G0 |
 | 1 | `gen_v2a.yaml` | `v2_parsed_800.yaml` | `prompt: v2a` | G0 |
 | 2 | `gen_v2.yaml` | `gen_v2a.yaml` | `prompt: v2` | 1순위 |
-| 3 | `gen_history.yaml` | `gen_v2.yaml` | `history_mode: messages` | 2순위, 후속 질문만 |
-| 4 | `gen_citations.yaml` | `gen_history.yaml` | `citations: true` | 3순위 |
+| 3 | `gen_citations.yaml` | `gen_v2.yaml` | `citations: true` | 2순위 |
+| 4 | `gen_effort_medium.yaml` | `gen_v2.yaml` | `reasoning_effort: medium` | 2순위 |
+| 5 | `gen_history.yaml` | `gen_v2.yaml` | `history_mode: messages` | 질문 재작성(R5)을 켠 2순위, 후속 질문만 |
 
 ```sh
 uv run python -m bid_mate.evaluation.run --config configs/experiments/gen_v2a.yaml
 ```
 
+- 60문항 결과를 채점하거나 비교할 때는 `score`와 `compare`에도
+  `--config configs/experiments/v2_parsed_800.yaml`을 붙입니다. 빼면 `evaluation.yaml`의 43문항을 읽습니다.
 - `gen_oracle.yaml`은 다른 실험이 이어받지 않습니다. 이어받으면 뒤 실험에도 정답 근거가 들어갑니다.
 - `gpt-6-luna`는 reasoning을 쓰면 `temperature`를 받지 않아 `gen_effort_medium.yaml`에서 `null`로 끕니다.
-- medium을 채택하면 `gen_v2a.yaml`의 `base`를 `gen_effort_medium.yaml`로 바꿉니다. 뒤 실험은 자동으로
-  이어받습니다. 채택하지 않은 단계가 있으면 그다음 파일의 `base`를 마지막으로 채택한 파일로 바꿉니다.
-- `gen_citations.yaml`은 인용 목록만 저장하고 모델 요청은 3순위와 같습니다. 답변 품질 비교가 아니라
+- medium을 채택하면 `gen_history.yaml`의 `base`를 `gen_effort_medium.yaml`로 바꿉니다.
+  채택하지 않은 단계가 있으면 그다음 파일의 `base`를 마지막으로 채택한 파일로 바꿉니다.
+- `gen_citations.yaml`은 인용 목록만 저장하고 모델 요청은 2순위와 같습니다. 답변 품질 비교가 아니라
   인용률과 검증 실패율을 볼 때 씁니다.
 
 ### 결과에 추가되는 값

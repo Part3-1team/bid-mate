@@ -1,8 +1,21 @@
 # V3 Generation 실험의 공통 기준(G0): 새 파싱(v2_parsed.yaml) + 800자 청킹(겹침 160).
-# 청킹만 v2_parsed.yaml(500자, 겹침 100)과 다르고 문서 10개·검색·생성 설정은 같습니다.
+# v2_parsed.yaml(500자, 겹침 100)과 다른 값은 청킹, 문서 100개, 60문항 평가셋, 표 기호 제외 채점입니다.
+# 검색·생성 설정은 같습니다. 문서와 평가셋은 Retrieval 기준선(ret_r0_baseline.yaml)과 맞췄습니다.
 # 최종 청킹(제목 기준 분할·표 변환)이 src에 들어오기 전까지 쓰는 임시 기준입니다.
 # 실험을 시작한 뒤에는 값을 바꾸지 않습니다. 청킹이 다른 결과끼리는 비교하지 않습니다.
 base: v2_parsed.yaml
+
+data:
+  # 비우면 파싱 DB의 문서 100개를 모두 읽습니다. 인덱스는 한 명이 만들어 팀 드라이브로 공유합니다.
+  selected_files: []
+
+evaluation:
+  # V3 최종 평가셋 60문항(기존 43 + 추가 17)입니다. 팀 구글 드라이브에서 받아 이 위치에 둡니다.
+  # 받은 파일이 같은지는 ret_r0_baseline.yaml에 적은 SHA-256으로 확인합니다.
+  # 채점·비교 명령에도 이 설정 파일을 --config로 넘겨야 같은 60문항을 읽습니다.
+  dataset_path: data/raw/evaluation/answer_review_v3_final.jsonl
+  # 새 파싱은 표 기호가 있어 기호를 빼고 근거를 채점합니다.
+  strip_markup: true
 
 chunking:
   chunk_size: 800
