@@ -125,3 +125,97 @@ def test_ragas_uses_latest_diagnostics_and_saves_progress(tmp_path, monkeypatch)
     assert json.loads(path.read_text(encoding="utf-8"))["judge_model"] == "judge-model"
     with pytest.raises(FileExistsError):
         asyncio.run(score_with_ragas(rows, "judge-model", progress_path=path))
+
+
+def test_subset_report_splits_existing_added_and_total(dataset):
+    from bid_mate.evaluation.visualization import (
+        make_subset_report,
+        subset_abstention_summary,
+    )
+
+    added = {**dataset[0], "question_id": "Q2", "subset": "v2_added"}
+    dataset[0]["subset"] = "v1"
+    results = [
+        {
+            "question_id": "Q1",
+            "status": "completed",
+            "response": "금액은 1,000원이고 부가세 포함입니다.",
+            "sources": ["first.pdf, PDF 뷰어 1쪽", "second.hwp, 2쪽"],
+        },
+        {"question_id": "Q2", "status": "failed"},
+    ]
+    rows = evaluate_records([dataset[0], added], results)
+    assert [row["subset"] for row in rows] == ["v1", "v2_added"]
+
+    report = make_subset_report(results_frame(rows))
+    assert list(report.columns.get_level_values(0).unique()) == [
+        "v1 (1문항)",
+        "v2_added (1문항)",
+        "전체 (2문항)",
+    ]
+    assert report.loc["source_recall", ("v1 (1문항)", "평균")] == 1.0
+    assert report.loc["source_recall", ("v2_added (1문항)", "채점 문항 수")] == 0
+    assert report.loc["source_recall", ("전체 (2문항)", "채점 문항 수")] == 1
+
+    summary = subset_abstention_summary(rows)
+    assert list(summary) == ["v1", "v2_added", "전체"]
+    assert summary["v1"]["answerable_correct"] == 1
+    assert summary["v2_added"]["answerable_total"] == 0
+
+
+def test_subset_report_without_subset_shows_total_only(dataset):
+    from bid_mate.evaluation.visualization import make_subset_report
+
+    rows = evaluate_records(dataset, [{"question_id": "Q1", "status": "failed"}])
+    report = make_subset_report(results_frame(rows))
+    assert list(report.columns.get_level_values(0).unique()) == ["전체 (1문항)"]
+
+
+def test_plot_subset_summary_draws_each_group_in_report_order(dataset, monkeypatch):
+    import matplotlib.pyplot as plt
+
+    from bid_mate.evaluation import visualization
+
+    monkeypatch.setattr(visualization.plt, "show", lambda: None)
+    plt.switch_backend("Agg")
+    plt.close("all")
+    added = {**dataset[0], "question_id": "Q2", "subset": "v2_added"}
+    dataset[0]["subset"] = "v1"
+    results = [
+        {
+            "question_id": question_id,
+            "status": "completed",
+            "response": "금액은 1,000원이고 부가세 포함입니다.",
+            "sources": sources,
+        }
+        for question_id, sources in (
+            ("Q1", ["first.pdf, PDF 뷰어 1쪽", "second.hwp, 2쪽"]),
+            ("Q2", ["first.pdf, PDF 뷰어 1쪽"]),
+        )
+    ]
+    frame = results_frame(evaluate_records([dataset[0], added], results))
+
+    visualization.plot_subset_summary(frame)
+
+    ax = plt.gca()
+    labels = [text.get_text() for text in ax.get_legend().get_texts()]
+    assert labels == ["v1 (1문항)", "v2_added (1문항)", "전체 (2문항)"]
+    metrics = [text.get_text() for text in ax.get_yticklabels()]
+    row = metrics.index("source_recall")
+    widths = [bars[row].get_width() for bars in ax.containers]
+    assert widths == [1.0, 0.5, 0.75]
+    plt.close("all")
+
+
+def test_plot_subset_summary_skips_without_subset(dataset, capsys):
+    import matplotlib.pyplot as plt
+
+    from bid_mate.evaluation.visualization import plot_subset_summary
+
+    plt.switch_backend("Agg")
+    plt.close("all")
+    rows = evaluate_records(dataset, [{"question_id": "Q1", "status": "failed"}])
+    plot_subset_summary(results_frame(rows))
+
+    assert "생략" in capsys.readouterr().out
+    assert plt.get_fignums() == []

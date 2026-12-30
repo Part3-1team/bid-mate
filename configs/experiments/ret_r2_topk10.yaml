@@ -1,0 +1,5 @@
+# R2 Top-k: 생성에 넘기는 청크를 5개 → 10개로 늘립니다. Recall은 오르지만 토큰도 늘어납니다.
+base: ret_r0_baseline.yaml
+
+retrieval:
+  top_k: 10

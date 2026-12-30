@@ -1,0 +1,9 @@
+pdf_eda15:
+  dpi: 170
+  max_pixels: 1500000
+  ocr_confidence: 0.5
+  ocr_side: 512
+  timeout: 120
+  min_anchors: 2
+  min_text: 4
+  ocr_provider: auto
