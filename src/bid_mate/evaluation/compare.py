@@ -18,6 +18,7 @@ from bid_mate.evaluation.results import evaluate_records
 from bid_mate.evaluation.run import load_evaluation_config
 from bid_mate.evaluation.score import (
     ALL_SUBSETS,
+    get_strip_markup,
     group_by_subset,
     parse_evidence_quotes,
     parse_source_files,
@@ -299,24 +300,13 @@ def _run_info(results: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def recorded_strip_markup(results: list[dict[str, Any]]) -> bool:
-    """결과에 기록된 채점 설정(strip_markup)을 읽습니다. 기록이 없으면 False입니다."""
-    settings = _run_info(results).get("evaluation_settings") or {}
-    return bool(settings.get("strip_markup", False))
-
-
 def score_results(
     dataset: list[dict[str, Any]],
     results: list[dict[str, Any]],
     *,
-    strip_markup: bool | None = None,
+    strip_markup: bool = False,
 ) -> list[dict[str, Any]]:
-    """결과를 공식 채점 코드로 채점하고, 문항별 정답 근거 수를 붙입니다.
-
-    `strip_markup`을 넘기지 않으면 결과를 만들 때 기록한 설정으로 채점합니다.
-    """
-    if strip_markup is None:
-        strip_markup = recorded_strip_markup(results)
+    """결과를 공식 채점 코드로 채점하고, 문항별 정답 근거 수를 붙입니다."""
     evidence_total = {
         item["question_id"]: len(parse_evidence_quotes(item, strip_markup))
         for item in dataset
@@ -344,15 +334,11 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     metrics = tuple(args.metrics)
 
-    if args.dataset:
-        dataset_path = args.dataset
-    else:
-        config = (
-            load_evaluation_config(args.config)
-            if args.config
-            else load_evaluation_config()
-        )
-        dataset_path = config["evaluation"]["dataset_path"]
+    config = (
+        load_evaluation_config(args.config) if args.config else load_evaluation_config()
+    )
+    dataset_path = args.dataset or config["evaluation"]["dataset_path"]
+    strip_markup = get_strip_markup(config)
     dataset = prepare_evaluation_rows(load_dataset(dataset_path))
     base_results, new_results = load_dataset(args.base), load_dataset(args.new)
 
@@ -361,8 +347,8 @@ def main(argv: list[str] | None = None) -> None:
         print("[경고]", warning)
     print("바뀐 설정:", *(changed or ["없음"]), sep="\n  ")
 
-    base_rows = score_results(dataset, base_results)
-    new_rows = score_results(dataset, new_results)
+    base_rows = score_results(dataset, base_results, strip_markup=strip_markup)
+    new_rows = score_results(dataset, new_results, strip_markup=strip_markup)
     compared = compare_runs(
         base_rows, new_rows, metrics, exclude_follow_ups=args.exclude_follow_ups
     )

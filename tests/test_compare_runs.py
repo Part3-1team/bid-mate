@@ -260,7 +260,90 @@ def test_main_scores_and_prints_comparison(tmp_path, capsys):
     assert "Q1" in output
 
 
-# ---------- 정답 문서 수·묶음·채점 설정 ----------
+def test_compare_uses_same_markup_setting_for_scores_and_evidence_counts():
+    dataset = [
+        {
+            "question_id": "Q1",
+            "question": "기간은?",
+            "source_files": "",
+            "key_fields": "",
+            "reviewed_evidence": [
+                {"quote": "기간 12개월"},
+                {"quote": "**기간** 12개월"},
+            ],
+        }
+    ]
+    results = [
+        {
+            "question_id": "Q1",
+            "status": "completed",
+            "response": "12개월",
+            "sources": [],
+            "contexts": ["| 기간 | 12개월 |"],
+        }
+    ]
+
+    before = compare.score_results(dataset, results, strip_markup=False)[0]
+    after = compare.score_results(dataset, results, strip_markup=True)[0]
+
+    assert (before["evidence_total"], before["evidence_recall"]) == (2, 0.0)
+    assert (after["evidence_total"], after["evidence_recall"]) == (1, 1.0)
+    assert compare.found_evidence(after) == 1
+
+
+def test_compare_cli_uses_config_markup_with_dataset_override(tmp_path, monkeypatch):
+    from bid_mate.config import ROOT
+
+    dataset = tmp_path / "eval.jsonl"
+    dataset.write_text(
+        json.dumps(
+            {
+                "question_id": "Q1",
+                "question": "기간?",
+                "answer": "12개월",
+                "turn": "단일",
+                "reviewed_evidence": [{"quote": "기간 12개월"}],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    results = tmp_path / "results.jsonl"
+    results.write_text(
+        json.dumps(
+            {
+                "question_id": "Q1",
+                "question": "기간?",
+                "status": "completed",
+                "sources": [],
+                "response": "12개월",
+                "contexts": ["|기간|12개월|"],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    config = tmp_path / "config.yaml"
+    config.write_text(
+        f"base: {ROOT / 'configs/evaluation.yaml'}\nevaluation: {{strip_markup: true}}\n",
+        encoding="utf-8",
+    )
+    seen = []
+    original = compare.score_results
+
+    def capture(*args, **kwargs):
+        rows = original(*args, **kwargs)
+        seen.append((kwargs["strip_markup"], rows[0]["evidence_recall"]))
+        return rows
+
+    monkeypatch.setattr(compare, "score_results", capture)
+    compare.main(
+        [str(results), str(results), "--dataset", str(dataset), "--config", str(config)]
+    )
+    assert seen == [(True, 1.0), (True, 1.0)]
+
+
+# ---------- 정답 문서 수·묶음 ----------
 
 
 @pytest.mark.parametrize(
@@ -288,33 +371,3 @@ def test_groups_include_subset_only_when_present():
     assert table.loc[("묶음", "v1"), "evidence_recall"] == 0.5
     assert table.loc[("묶음", "v2_added"), "evidence_recall"] == 1.0
     assert "묶음" not in compare.summarize_by_group(BASE, METRICS).index.levels[0]
-
-
-@pytest.mark.parametrize(("strip_markup", "recall"), [(True, 1.0), (False, 0.0)])
-def test_score_results_uses_recorded_strip_markup(strip_markup, recall):
-    dataset = [
-        {
-            "question_id": "Q1",
-            "question": "사업 기간은?",
-            "answer": "6개월",
-            "source_files": '["a.hwp"]',
-            "llm_answerability": "답변 가능",
-            "reviewed_evidence": json.dumps([{"quote": "사업기간 6개월"}]),
-        }
-    ]
-    results = [
-        {
-            "question_id": "Q1",
-            "status": "completed",
-            "mode": "retrieval_only",
-            "response": None,
-            "sources": ["a.hwp, HWP 1번째 구역"],
-            "contexts": ["| 사업기간 | 6개월 |"],
-            "evaluation_settings": {"strip_markup": strip_markup},
-        }
-    ]
-
-    [row] = compare.score_results(dataset, results)
-
-    assert row["evidence_recall"] == recall
-    assert row["evidence_total"] == 1

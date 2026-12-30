@@ -196,14 +196,14 @@ def _flatten(value, prefix=""):
     [
         (
             "gen_effort_medium",
-            "v2_parsed_800",
+            "gen_v2",
             {"generation.reasoning_effort": "medium", "generation.temperature": None},
         ),
         ("gen_oracle", "v2_parsed_800", {"evaluation.oracle_context": True}),
         ("gen_v2a", "v2_parsed_800", {"generation.prompt": "v2a"}),
         ("gen_v2", "gen_v2a", {"generation.prompt": "v2"}),
         ("gen_history", "gen_v2", {"generation.history_mode": "messages"}),
-        ("gen_citations", "gen_history", {"generation.citations": True}),
+        ("gen_citations", "gen_v2", {"generation.citations": True}),
     ],
 )
 def test_experiment_changes_only_one_setting(name, base, changes):
