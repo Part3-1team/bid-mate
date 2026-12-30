@@ -1,0 +1,5 @@
+# R1 가중치 확인: ret_r1_hybrid.yaml이 좋아졌을 때만 실행합니다. BM25를 더 반영합니다.
+base: ret_r1_hybrid.yaml
+
+retrieval:
+  dense_weight: 0.3

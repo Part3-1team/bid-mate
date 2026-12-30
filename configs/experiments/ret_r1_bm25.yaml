@@ -1,0 +1,5 @@
+# R1 비교용: BM25(단어 일치)만으로 검색합니다. 하이브리드에서 BM25가 하는 몫을 봅니다.
+base: ret_r1_hybrid.yaml
+
+retrieval:
+  mode: bm25

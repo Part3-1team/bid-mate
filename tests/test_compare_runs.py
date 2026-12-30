@@ -258,3 +258,63 @@ def test_main_scores_and_prints_comparison(tmp_path, capsys):
     assert "{'기준': 1, '비교': 2, '문항 수': 1}" in output
     assert "달라진 문항 (1개)" in output
     assert "Q1" in output
+
+
+# ---------- 정답 문서 수·묶음·채점 설정 ----------
+
+
+@pytest.mark.parametrize(
+    ("question_type", "source_files", "scope"),
+    [
+        ("비교·종합형", '["a.hwp"]', "단일 문서"),
+        ("비교·종합형", '["a.hwp", "b.hwp"]', "다중 문서"),
+        ("정보 종합형", ["a.hwp", "b.hwp"], "다중 문서"),
+        ("다중 턴형", '["a.hwp"]', "대화 맥락"),
+        ("답변 불가형", '["a.hwp"]', "답변 가능 여부"),
+        ("비교·종합형", "", "다중 문서"),
+    ],
+)
+def test_scope_uses_number_of_gold_documents(question_type, source_files, scope):
+    assert compare.question_scope(question_type, source_files) == scope
+
+
+def test_groups_include_subset_only_when_present():
+    rows = [
+        {**_row("Q1", "사실 추출형", 0.5), "subset": "v1"},
+        {**_row("Q2", "사실 추출형", 1.0), "subset": "v2_added"},
+    ]
+    table = compare.summarize_by_group(rows, METRICS)
+
+    assert table.loc[("묶음", "v1"), "evidence_recall"] == 0.5
+    assert table.loc[("묶음", "v2_added"), "evidence_recall"] == 1.0
+    assert "묶음" not in compare.summarize_by_group(BASE, METRICS).index.levels[0]
+
+
+@pytest.mark.parametrize(("strip_markup", "recall"), [(True, 1.0), (False, 0.0)])
+def test_score_results_uses_recorded_strip_markup(strip_markup, recall):
+    dataset = [
+        {
+            "question_id": "Q1",
+            "question": "사업 기간은?",
+            "answer": "6개월",
+            "source_files": '["a.hwp"]',
+            "llm_answerability": "답변 가능",
+            "reviewed_evidence": json.dumps([{"quote": "사업기간 6개월"}]),
+        }
+    ]
+    results = [
+        {
+            "question_id": "Q1",
+            "status": "completed",
+            "mode": "retrieval_only",
+            "response": None,
+            "sources": ["a.hwp, HWP 1번째 구역"],
+            "contexts": ["| 사업기간 | 6개월 |"],
+            "evaluation_settings": {"strip_markup": strip_markup},
+        }
+    ]
+
+    [row] = compare.score_results(dataset, results)
+
+    assert row["evidence_recall"] == recall
+    assert row["evidence_total"] == 1

@@ -1,6 +1,7 @@
 """저장된 평가 결과를 간단한 규칙으로 채점합니다."""
 
 import argparse
+import html
 import json
 import re
 import unicodedata
@@ -37,8 +38,11 @@ PARTIAL_SCOPE = re.compile(
 ANSWER_BLOCK = re.compile(r"^(?:[-+]\s+|\d+[.)]\s+)")
 TABLE_SEPARATOR = re.compile(r"\|[|:\-\s]+\|")
 # 새 파싱(HWP v2·PDF 15차)의 표·제목 기호. 근거 채점에서 strip_markup을 켜면 뺍니다.
-HTML_TAG = re.compile(r"<[^>]+>")
-MARKUP_SYMBOLS = re.compile(r"\*\*|[|#]")
+# `<보고서>`처럼 꺾쇠를 쓴 본문까지 지우지 않도록 파서가 쓰는 태그 이름만 적습니다.
+HTML_TAG = re.compile(
+    r"</?(?:table|thead|tbody|tr|td|th|br|u|sub|sup)(?:\s[^<>]*)?/?>", re.IGNORECASE
+)
+MARKUP_SYMBOLS = re.compile(r"\*\*|[|#<>]")
 
 # 평가셋 문항을 묶는 필드입니다. 예: 기존 문항 "v1", 추가 문항 "v2_added".
 SUBSET_FIELD = "subset"
@@ -85,10 +89,12 @@ def normalize_for_match(text: str, strip_markup: bool = False) -> str:
     청킹 실험 노트북(02_chunking_experiment)과 같은 기준입니다.
     `strip_markup`이면 표·제목 기호(HTML 태그, `|`, `#`, `**`)도 뺍니다. 정답 근거는
     표가 줄글로 풀린 이전 파싱에서 뽑아서, 기호가 끼면 같은 내용도 못 찾기 때문입니다.
+    새 파싱은 본문의 `<`, `>`, `&`를 `&lt;`처럼 저장하기도 해서, 태그를 뺀 뒤 원래
+    글자로 되돌리고 꺾쇠는 양쪽에서 모두 뺍니다.
     """
     text = unicodedata.normalize("NFKC", str(text))
     if strip_markup:
-        text = MARKUP_SYMBOLS.sub("", HTML_TAG.sub("", text))
+        text = MARKUP_SYMBOLS.sub("", html.unescape(HTML_TAG.sub("", text)))
     return "".join(text.split())
 
 

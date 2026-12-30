@@ -108,6 +108,25 @@ def test_r2_config_is_valid():
     assert (options.mode, options.top_k, options.fetch_k) == ("hybrid", 5, 20)
 
 
+@pytest.mark.parametrize(
+    ("name", "mode", "dense_weight"),
+    [
+        ("ret_r1_bm25", "bm25", 0.5),
+        ("ret_r1_hybrid_w03", "hybrid", 0.3),
+        ("ret_r1_hybrid_w07", "hybrid", 0.7),
+    ],
+)
+def test_r1_extra_configs_change_only_search(name, mode, dense_weight):
+    config = load_config(ROOT / f"configs/experiments/{name}.yaml")
+    base = load_config(ROOT / "configs/experiments/ret_r0_baseline.yaml")
+
+    options = search.get_retrieval_options(config)
+
+    assert (options.mode, options.dense_weight) == (mode, dense_weight)
+    assert (options.top_k, options.fetch_k) == (5, 20)
+    assert all(config[key] == base[key] for key in ("data", "chunking", "embedding"))
+
+
 def test_dense_search_does_not_load_korean_analyzer():
     code = (
         "import sys, bid_mate.retrieval.search; "
