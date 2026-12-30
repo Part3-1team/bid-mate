@@ -107,6 +107,7 @@ ON parsing_versions(source_hash) WHERE active = 1;
 
 def _preserves_rows(old: list, new: list) -> bool:
     """같은 개수의 다른 행으로 바뀌어도 기존 행을 잃으면 교체하지 않는다."""
+
     def counts(rows):
         return Counter(json.dumps(r, ensure_ascii=False) for r in rows)
 
@@ -182,7 +183,8 @@ def save_version(db_path: Path, info: dict, parsed: dict) -> str:
             prior = json.loads(current[1])
             current_mode = prior.get("selected", "B")
             active = (
-                bool(pages) and len(pages) == len(prior["pages"])
+                bool(pages)
+                and len(pages) == len(prior["pages"])
                 and all(
                     p["score"]["b"] >= old["score"][current_mode.lower()]
                     and p["A"] == old["A"]

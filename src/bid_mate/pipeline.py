@@ -36,7 +36,9 @@ def prepare_index(config: dict[str, Any]) -> FAISS:
 
 def load_documents(config: dict[str, Any]) -> list[dict[str, Any]]:
     """검색에 채택된 파싱 결과만 읽는다."""
-    return load_parsed_documents(search_db_paths(config), config["data"].get("selected_files"))
+    return load_parsed_documents(
+        search_db_paths(config), config["data"].get("selected_files")
+    )
 
 
 def answer_question(
