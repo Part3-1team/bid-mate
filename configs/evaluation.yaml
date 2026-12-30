@@ -25,6 +25,9 @@ evaluation:
   output_dir: outputs
   # 답변 모델과 별도로 고정해 실험 간 채점 기준을 유지합니다.
   judge_model: gpt-6-luna
+  # true면 근거 채점에서 표·제목 기호(HTML 태그, |, #, **)를 빼고 비교합니다.
+  # 새 파싱(HWP v2·PDF 15차) 결과를 채점할 때 켭니다. 기준선과 비교 실험은 같은 값으로 맞춥니다.
+  strip_markup: false
 
 logging:
   save_results: true
