@@ -8,6 +8,7 @@ from typing import Any
 
 from bid_mate.config import ROOT, load_config, should_save_results
 from bid_mate.evaluation.dataset import load_dataset, prepare_evaluation_rows
+from bid_mate.generation.cost import estimate_cost
 from bid_mate.pipeline import answer_question, prepare_index, retrieve_for_evaluation
 from bid_mate.run_records import append_record, create_run_file
 
@@ -153,6 +154,7 @@ def main(argv: list[str] | None = None) -> None:
                     "latency": answer["latency"],
                     "generation_seconds": answer["seconds"],
                     "usage": answer["usage"],
+                    "cost_usd": estimate_cost(answer["usage"], config["generation"]),
                 }
             result.update(
                 {
@@ -177,6 +179,10 @@ def main(argv: list[str] | None = None) -> None:
                     "dataset": {"name": dataset_path.name, "sha256": dataset_sha256},
                 }
             )
+
+            for name in ("citations", "refused", "missing"):
+                if name in answer:
+                    result[name] = answer[name]
 
         completed[question_id] = result
         if run_path:
