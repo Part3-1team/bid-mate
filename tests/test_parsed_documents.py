@@ -9,7 +9,7 @@ import yaml
 
 from bid_mate import pipeline
 from bid_mate.config import ROOT, load_config
-from bid_mate.generation.openai import _source_label
+from bid_mate.generation.context import source_label
 from bid_mate.preprocessing.parsed import display_name, load_parsed_documents
 from bid_mate.preprocessing.store import save_document
 from bid_mate.retrieval import index as index_module
@@ -150,9 +150,9 @@ def test_index_dir_changes_with_parsed_db(tmp_path, dbs, monkeypatch):
 
 def test_source_label_reads_hwp_section():
     hit = {"metadata": {"source": HWP_NAME, "section": 2}}
-    assert _source_label(hit) == f"{HWP_NAME}, HWP 2번째 구역"
+    assert source_label(hit) == f"{HWP_NAME}, HWP 2번째 구역"
     # 평가의 source_recall은 "파일명,"으로 비교하므로 파일명 앞부분이 그대로여야 합니다.
-    assert _source_label(hit).startswith(HWP_NAME + ",")
+    assert source_label(hit).startswith(HWP_NAME + ",")
 
 
 def test_v2_parsed_config_resolves_db_paths():
