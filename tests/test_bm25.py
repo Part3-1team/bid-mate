@@ -10,6 +10,7 @@ from langchain_core.embeddings import DeterministicFakeEmbedding
 
 from bid_mate.config import ROOT, load_config
 from bid_mate.retrieval import bm25, search
+from bid_mate.retrieval.index import build_index, load_index
 
 TEXTS = {
     "a-0": "<table><tr><td>사업예산</td><td>1,234,000,000원</td></tr></table>",
@@ -76,6 +77,85 @@ def test_index_without_words_returns_nothing():
 
 def test_index_is_built_once_per_store(store):
     assert bm25.get_bm25_index(store) is bm25.get_bm25_index(store)
+
+
+@pytest.fixture
+def saved_index(store, tmp_path):
+    """디스크에 저장했다가 다시 부르는 인덱스. 부를 때마다 새 실행과 같습니다."""
+    chunks = [
+        {
+            "chunk_id": document.metadata["chunk_id"],
+            "document_id": document.metadata["document_id"],
+            "text": document.page_content,
+            "metadata": {},
+        }
+        for document in store.docstore._dict.values()
+    ]
+    embeddings = DeterministicFakeEmbedding(size=8)
+    build_index(chunks, embeddings, tmp_path)
+    return lambda: load_index(tmp_path, embeddings)
+
+
+@pytest.fixture
+def analyzed(monkeypatch):
+    """형태소 분석을 한 번에 몇 개씩 했는지 기록합니다."""
+    counts = []
+    original = bm25.tokenize_texts
+
+    def record(texts):
+        texts = list(texts)
+        counts.append(len(texts))
+        return original(texts)
+
+    monkeypatch.setattr(bm25, "tokenize_texts", record)
+    return counts
+
+
+def test_tokens_are_reused_after_restart(saved_index, analyzed, tmp_path):
+    first = bm25.get_bm25_index(saved_index()).search("제안서 제출", 3)
+    second = bm25.get_bm25_index(saved_index()).search("제안서 제출", 3)
+
+    assert (tmp_path / bm25.TOKENS_FILE).is_file()
+    assert analyzed == [len(TEXTS), 1, 1]  # 청크는 한 번, 질문은 두 번
+    assert [(d.page_content, s) for d, s in first] == [
+        (d.page_content, s) for d, s in second
+    ]
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+@pytest.mark.parametrize("change", ["broken", "empty", "library"])
+def test_tokens_are_rebuilt_when_unusable(
+    saved_index, analyzed, tmp_path, monkeypatch, change
+):
+    bm25.get_bm25_index(saved_index())
+    path = tmp_path / bm25.TOKENS_FILE
+    if change == "broken":
+        path.write_bytes(path.read_bytes()[:40])
+    elif change == "empty":
+        path.write_bytes(b"")
+    else:
+        monkeypatch.setattr(bm25, "version", lambda name: "0.0.0")
+
+    found = bm25.get_bm25_index(saved_index()).search("gis 통계", 3)
+
+    assert analyzed == [len(TEXTS), len(TEXTS), 1]
+    assert _ids(found)[0] == "b-1"
+
+
+def test_tokens_key_changes_with_chunk_text():
+    assert bm25._tokens_key(["예산", "기간"]) != bm25._tokens_key(["예산기간"])
+
+
+def test_search_works_when_tokens_cannot_be_saved(saved_index, monkeypatch):
+    def fail(*args, **kwargs):
+        raise PermissionError("읽기 전용")
+
+    monkeypatch.setattr(bm25.gzip, "open", fail)
+
+    with pytest.warns(UserWarning, match="저장하지 못했습니다"):
+        index = bm25.get_bm25_index(saved_index())
+
+    assert _ids(index.search("gis 통계", 3))[0] == "b-1"
 
 
 def test_bm25_mode_keeps_original_text_and_metadata(store):
