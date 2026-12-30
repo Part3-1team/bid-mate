@@ -318,10 +318,12 @@ def test_estimate_cost():
 @pytest.mark.parametrize("citations", [False, True])
 def test_records_include_cost_and_enabled_citations(tmp_path, monkeypatch, citations):
     generation = {"model": "gpt-6-luna", "citations": citations}
+    archive = tmp_path / "documents.zip"
+    archive.write_bytes(b"test data")
     config = {
         "config_file": "test.yaml",
         "logging": {"save_results": True},
-        "data": {},
+        "data": {"zip_path": archive},
         "chunking": {},
         "embedding": {},
         "retrieval": {},

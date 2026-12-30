@@ -262,6 +262,7 @@ def test_evaluation_run_uses_config_dataset_and_pipeline(tmp_path, monkeypatch):
     )
     seen = {}
     monkeypatch.setattr(evaluation_run, "prepare_index", lambda cfg: "store")
+    monkeypatch.setattr(evaluation_run, "_resume_fingerprint", lambda *args: "test")
 
     def fake_answer(
         question, store, cfg, *, history=None, include_details=False, record=True
@@ -429,6 +430,7 @@ def test_evaluation_records_failure_before_stopping(tmp_path, monkeypatch):
     }
     monkeypatch.setattr(evaluation_run, "load_evaluation_config", lambda: config)
     monkeypatch.setattr(evaluation_run, "prepare_index", lambda cfg: "store")
+    monkeypatch.setattr(evaluation_run, "_resume_fingerprint", lambda *args: "test")
 
     def fail(*args, **kwargs):
         raise RuntimeError("민감할 수 있는 상세 오류")

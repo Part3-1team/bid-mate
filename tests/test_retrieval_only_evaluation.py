@@ -77,6 +77,7 @@ def _fail_generation(*args, **kwargs):
 def test_retrieval_only_run_skips_generation_and_saves_hits(tmp_path, monkeypatch):
     config_path = _write_config(tmp_path)
     monkeypatch.setattr(evaluation_run, "prepare_index", lambda cfg: "store")
+    monkeypatch.setattr(evaluation_run, "_resume_fingerprint", lambda *args: "test")
     monkeypatch.setattr(evaluation_run, "answer_question", _fail_generation)
     monkeypatch.setattr(pipeline, "generate_answer", _fail_generation)
     queries = []
