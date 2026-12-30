@@ -155,7 +155,7 @@ config = load_evaluation_config(ROOT / "configs/experiments/v2_parsed.yaml")
 | `document_name` | `keep` / `drop` / `both` | `document_match`로 문서를 찾은 뒤 질문 속 기관명·사업명을 다루는 방법. `drop`은 빼고 검색, `both`는 둔 질문과 뺀 질문의 결과를 RRF로 합침 (`rrf_k`) |
 | `query_rewrite` | `concat` / `llm` | 후속 질문의 검색 질문을 만드는 방법. `concat`은 앞 질문을 이어 붙이고, `llm`은 완전한 질문으로 다시 씀 (후속 질문마다 LLM 1회 호출) |
 
-실험 설정은 `configs/experiments/ret_*.yaml`에 있습니다. 모두 `ret_r0_baseline.yaml`(새 파싱, 최종 청킹 `v2_parsed_heading.yaml`, 문서 100개, 검색 단독 평가)에서 시작해 하나씩 바꿉니다. 채택한 설정은 R4 → R3 → R2 → R5 → R7-b 순서로 이어받으며, 모두 켠 파일은 `ret_r7_both_names.yaml`입니다.
+실험 설정은 `configs/experiments/ret_*.yaml`에 있습니다. 모두 `ret_r0_baseline.yaml`(새 파싱, 최종 청킹 `v2_parsed_heading.yaml`, 문서 100개, 검색 단독 평가)에서 시작해 하나씩 바꿉니다. 채택한 설정은 R4 → R3 → R2 → R5 → R7-b 순서로 이어받으며, 모두 켠 파일은 `ret_r7_both_names.yaml`입니다. 실험별 점수와 채택 이유는 [검색 실험 결과 요약](docs/retrieval_experiments.md)에 있습니다.
 
 ```bash
 uv run python -m bid_mate.evaluation.run --config configs/experiments/ret_r3_per_doc_search.yaml
