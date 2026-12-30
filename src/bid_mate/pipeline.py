@@ -10,6 +10,7 @@ from langchain_community.vectorstores import FAISS
 from bid_mate.chunking.split import split_documents
 from bid_mate.config import should_save_results
 from bid_mate.embedding.openai import create_embeddings
+from bid_mate.generation.context import source_label
 from bid_mate.generation.cost import estimate_cost
 from bid_mate.generation.openai import generate_answer, generation_features
 from bid_mate.preprocessing.parse import parse_documents
@@ -54,13 +55,12 @@ def answer_question(
     """
     save_results = should_save_results(config)
     started = time.perf_counter()
-    search_query = question
+    search_query = build_search_query(question, history)
     generation_question = question
     generation_history = None
     history_mode = generation_features(config.get("generation", {}))["history_mode"]
     if history is not None:
         previous_question, previous_answer = history
-        search_query = f"{previous_question} {question}"
         if history_mode == "messages":
             generation_history = [history]
         else:
@@ -84,6 +84,42 @@ def answer_question(
         _log_run(question, hits, result, config, run_path or create_run_file())
 
     return result
+
+
+def build_search_query(question: str, history: tuple[str, str] | None = None) -> str:
+    """검색에 쓸 질문을 만듭니다. 후속 질문이면 앞 질문을 이어 붙입니다.
+
+    이전 답변은 검색에 쓰지 않으므로, 생성 없이 검색만 할 때도 결과가 같습니다.
+    """
+    if history is None:
+        return question
+    return f"{history[0]} {question}"
+
+
+def retrieve_for_evaluation(
+    question: str,
+    store: FAISS,
+    config: dict[str, Any],
+    *,
+    history: tuple[str, str] | None = None,
+) -> dict[str, Any]:
+    """답변을 만들지 않고 검색만 해서 채점에 필요한 값을 반환합니다.
+
+    `answer_question`과 같은 검색 질문·출처 형식을 써서, 두 결과의 검색 지표를
+    그대로 비교할 수 있습니다. 생성 API는 호출하지 않습니다.
+    """
+    started = time.perf_counter()
+    hits = retrieve_documents(build_search_query(question, history), store, config)[
+        "hits"
+    ]
+    elapsed = time.perf_counter() - started
+    return {
+        # 출처 이름은 생성 단계와 같은 형식이어야 source_recall 채점이 맞습니다.
+        "sources": list(dict.fromkeys(source_label(hit) for hit in hits)),
+        "contexts": [hit["text"] for hit in hits],
+        "ranked_sources": [hit["document_id"] for hit in hits],
+        "retrieval_seconds": round(elapsed, 4),
+    }
 
 
 def _log_run(
