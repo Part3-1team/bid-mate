@@ -127,6 +127,21 @@ uv run python -m bid_mate.evaluation.run --config configs/experiments/ret_baseli
 - `--resume`은 같은 방식(검색 단독/생성)의 결과만 이어서 쓸 수 있습니다.
 - 결과의 `evaluation_settings`에 `retrieval_only`와 채점 설정(`strip_markup`)을 남겨, 채점 조건이 같은 결과끼리 비교할 수 있게 합니다.
 
+### 정답 근거 평가 (`evaluation.oracle_context`)
+
+검색 대신 평가셋의 정답 근거를 모델에 바로 넣고 답변을 만듭니다. 근거를 다 줬는데도 틀리면 생성 문제이고, 여기서는 맞는데 일반 평가에서 틀리면 검색 문제일 가능성이 큽니다.
+
+```sh
+uv run python -m bid_mate.evaluation.run --config configs/experiments/gen_oracle.yaml
+```
+
+- 근거는 채점과 같은 기준으로 고릅니다. `reviewed_evidence`가 있으면 그것을, 없으면 원문 일치가 확인된 `llm_evidence`를 씁니다. 답변해야 하는 문항에 근거가 없으면 API를 호출하기 전에 오류로 알립니다.
+- 검색하지 않으므로 인덱스와 파싱 파일, 임베딩 비용이 필요 없습니다. 생성 비용은 듭니다.
+- 결과에 `mode: "oracle_context"`가 남습니다. `--resume`은 같은 방식의 결과만 이어서 쓸 수 있습니다.
+- 정답 근거를 넣었으므로 문서·근거 지표(`source_recall`, `evidence_recall` 등)는 검색 성능이 아닙니다(근거가 있는 문항은 만점, 빈 근거로 넘긴 답변 불가 문항의 `source_recall`은 0). 핵심 값과 Factual Correctness를 봅니다. `latency`에도 검색 시간이 없습니다.
+- 근거가 없는 답변 불가 문항은 빈 검색 결과로 처리되어, 모델을 부르지 않고 정해진 거절 문장을 답합니다. 항상 통과하므로 모델의 거절 성능으로 해석하지 않습니다.
+- 근거는 문서에서 뽑은 짧은 문장이라 검색 청크보다 앞뒤 내용이 적습니다.
+
 ## 결과 보관과 공유
 
 노트북과 CLI는 같은 Key-field 채점기를 사용합니다. `항목=표현1|표현2;항목=값`에서

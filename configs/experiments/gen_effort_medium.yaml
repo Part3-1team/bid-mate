@@ -1,0 +1,8 @@
+# 0순위: reasoning_effort를 none에서 medium으로 바꿉니다. 기준은 v2_parsed_800.yaml(G0)입니다.
+# 응답 시간, 출력 토큰, 정확도를 비교합니다.
+base: v2_parsed_800.yaml
+
+generation:
+  reasoning_effort: medium
+  # gpt-6-luna는 reasoning을 쓰면 temperature를 받지 않아 함께 끕니다.
+  temperature: null
