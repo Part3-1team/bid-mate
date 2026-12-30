@@ -18,6 +18,11 @@
   - `none`(기본) / `single`(R4): 문서를 1개 찾았을 때만 그 문서 안에서 검색합니다
   - `multi`(R3): 2개 이상 찾았을 때만 문서마다 따로 검색해 번갈아 담습니다
   - `all`: `single`과 `multi`를 모두 씁니다
+- `document_name`: `document_match`로 문서를 찾은 뒤 질문 속 기관명·사업명을 다루는 방법 (R7).
+  문서를 못 찾으면 질문을 그대로 씁니다
+  - `keep`(기본): 그대로 둡니다 / `drop`: 빼고 검색합니다
+  - `both`: 그대로 둔 질문과 뺀 질문으로 각각 검색해 순위로 합칩니다(RRF, `rrf_k`).
+    금액·기간은 사업명이 적힌 개요 청크에, 자격·세부 조건은 다른 청크에 있기 때문입니다
 - `rrf_k`(기본 60), `dense_weight`(기본 0.5): `hybrid`에서 순위를 합칠 때 씁니다
 - `query_rewrite`: 후속 질문의 검색 질문을 만드는 방법. `concat`(기본, 앞 질문을 이어 붙임) /
   `llm`(완전한 질문으로 다시 씀, `rewrite.py`). 검색 전에 `pipeline.py`에서 씁니다
@@ -38,6 +43,7 @@ MODES = ("dense", "bm25", "hybrid")
 DIVERSITY_MODES = ("none", "mmr", "per_doc_limit", "per_doc_search")
 QUERY_REWRITES = ("concat", "llm")
 DOCUMENT_MATCHES = ("none", "single", "multi", "all")
+DOCUMENT_NAMES = ("keep", "drop", "both")
 
 ScoredDocument = tuple[Document, float]
 
@@ -57,6 +63,7 @@ class RetrievalOptions:
     dense_weight: float = 0.5
     query_rewrite: str = "concat"
     document_match: str = "none"
+    document_name: str = "keep"
 
 
 def get_retrieval_options(config: dict[str, Any]) -> RetrievalOptions:
@@ -78,6 +85,9 @@ def get_retrieval_options(config: dict[str, Any]) -> RetrievalOptions:
         raise ValueError(
             "retrieval.document_match와 retrieval.diversity는 함께 쓸 수 없습니다."
         )
+    document_name = _choice(retrieval, "document_name", DOCUMENT_NAMES, "keep")
+    if document_name != "keep" and document_match == "none":
+        raise ValueError("retrieval.document_name은 document_match와 함께 써야 합니다.")
     return RetrievalOptions(
         top_k=top_k,
         fetch_k=fetch_k,
@@ -90,6 +100,7 @@ def get_retrieval_options(config: dict[str, Any]) -> RetrievalOptions:
         dense_weight=_unit_float(retrieval, "dense_weight", 0.5),
         query_rewrite=_choice(retrieval, "query_rewrite", QUERY_REWRITES, "concat"),
         document_match=document_match,
+        document_name=document_name,
     )
 
 
@@ -151,7 +162,13 @@ def _search(
     """설정에 맞는 방식으로 찾고, 클수록 관련 있는 점수와 함께 반환합니다."""
     document_ids = _match_documents(query, store, options)
     if document_ids:
-        return _search_in_documents(query, store, document_ids, options)
+        queries = _document_queries(query, store, document_ids, options)
+        found = [
+            _search_in_documents(text, store, document_ids, options) for text in queries
+        ]
+        if len(found) == 1:
+            return found[0]
+        return reciprocal_rank_fusion(found, [1.0, 1.0], options.rrf_k)[: options.top_k]
     if options.mode != "dense":
         return _search_with_bm25(query, store, options)
     if options.diversity == "none":
@@ -197,6 +214,18 @@ def _match_documents(query: str, store: FAISS, options: RetrievalOptions) -> lis
     if len(document_ids) > options.max_docs:
         return []
     return document_ids if options.document_match in ("multi", "all") else []
+
+
+def _document_queries(
+    query: str, store: FAISS, document_ids: list[str], options: RetrievalOptions
+) -> list[str]:
+    """고른 문서 안에서 검색할 질문입니다. `both`이면 원래 질문과 이름을 뺀 질문 두 개입니다."""
+    if options.document_name == "keep":
+        return [query]
+    without_name = get_document_matcher(store).drop_names(query, document_ids)
+    if options.document_name == "drop" or without_name == query:
+        return [without_name]
+    return [query, without_name]
 
 
 def _search_in_documents(

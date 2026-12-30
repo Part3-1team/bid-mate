@@ -18,9 +18,10 @@ def test_final_configs_keep_generation_settings() -> None:
 
 def test_final_configs_use_adopted_retrieval() -> None:
     # 검색 단독 실험에서 채택한 설정과 어긋나지 않게 합니다.
-    adopted = _load("ret_r5_rewrite")["retrieval"]
+    adopted = _load("ret_r7_both_names")["retrieval"]
     assert adopted["document_match"] == "all"
     assert adopted["top_k"] == 10
+    assert adopted["document_name"] == "both"
     for name in ("final_g0", "final_g4"):
         assert _load(name)["retrieval"] == adopted
 
