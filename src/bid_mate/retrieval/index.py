@@ -61,9 +61,12 @@ def load_index(index_dir: Path, embeddings: Embeddings) -> FAISS | None:
     if not (index_dir / "meta.json").is_file():
         return None
     # pickle을 읽으므로 이 컴퓨터에서 직접 만든 인덱스만 불러와야 합니다.
-    return FAISS.load_local(
+    store = FAISS.load_local(
         str(index_dir), embeddings, allow_dangerous_deserialization=True
     )
+    # BM25가 형태소 분석 결과를 같은 폴더에 저장할 때 씁니다(bm25.py).
+    store.index_dir = index_dir
+    return store
 
 
 def build_index(
@@ -99,4 +102,5 @@ def build_index(
         "indexing_seconds": round(elapsed, 2),
     }
     (index_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    store.index_dir = index_dir
     return store
