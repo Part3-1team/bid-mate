@@ -154,7 +154,7 @@ config = load_evaluation_config(ROOT / "configs/experiments/v2_parsed.yaml")
 | `document_match` | `none` / `single` / `multi` / `all` | 질문에 나온 사업명·기관명으로 문서를 찾아 범위를 좁힘. `single`은 문서 1개를 찾았을 때 그 안에서만, `multi`는 2개 이상일 때 문서마다 따로 검색. 못 찾거나 애매하면 전체 검색 (`max_docs`) |
 | `query_rewrite` | `concat` / `llm` | 후속 질문의 검색 질문을 만드는 방법. `concat`은 앞 질문을 이어 붙이고, `llm`은 완전한 질문으로 다시 씀 (후속 질문마다 LLM 1회 호출) |
 
-실험 설정은 `configs/experiments/ret_*.yaml`에 있습니다. 모두 `ret_r0_baseline.yaml`(새 파싱, 최종 청킹 `v2_parsed_heading.yaml`, 문서 100개, 검색 단독 평가)을 이어받아 하나만 바꿉니다.
+실험 설정은 `configs/experiments/ret_*.yaml`에 있습니다. 모두 `ret_r0_baseline.yaml`(새 파싱, 최종 청킹 `v2_parsed_heading.yaml`, 문서 100개, 검색 단독 평가)에서 시작해 하나씩 바꿉니다. 채택한 설정은 R4 → R3 → R2 → R5 순서로 이어받으며, 모두 켠 파일은 `ret_r5_rewrite.yaml`입니다.
 
 ```bash
 uv run python -m bid_mate.evaluation.run --config configs/experiments/ret_r3_per_doc_search.yaml
