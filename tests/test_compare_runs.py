@@ -371,3 +371,69 @@ def test_groups_include_subset_only_when_present():
     assert table.loc[("묶음", "v1"), "evidence_recall"] == 0.5
     assert table.loc[("묶음", "v2_added"), "evidence_recall"] == 1.0
     assert "묶음" not in compare.summarize_by_group(BASE, METRICS).index.levels[0]
+
+
+# ---------- 실행 정보와 파일 저장 ----------
+
+
+def _saved_run(path, contexts, **extra):
+    record = {
+        "question_id": "Q1",
+        "question": "기간?",
+        "status": "completed",
+        "response": "12개월",
+        "sources": [],
+        "contexts": contexts,
+        "latency": 1.5,
+        "config_file": f"configs/{path.stem}.yaml",
+        **extra,
+    }
+    path.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+    return str(path)
+
+
+def test_describe_run_adds_rewrite_cost_and_marks_missing_values(tmp_path):
+    row = {"status": "completed", "cost_usd": 0.01, "rewrite": {"cost_usd": 0.002}}
+
+    info = compare.describe_run(tmp_path / "run_01.jsonl", [row])
+
+    assert info["LLM 비용 합계"] == "$0.0120"
+    assert info["결과 파일"] == f"{tmp_path.name}/run_01.jsonl"
+    assert info["인덱스"] == info["코드 버전"] == info["질문당 시간(중앙값)"] == "-"
+
+
+def test_index_and_code_changes_are_listed_only_when_both_recorded():
+    old = [{"question_id": "Q1", "status": "completed"}]
+    first = [{**old[0], "index": "aaa", "code_version": "c1"}]
+    second = [{**old[0], "index": "bbb", "code_version": "c1"}]
+
+    assert compare.check_comparable(old, first) == ([], [])
+    assert compare.check_comparable(first, second) == ([], ["index: aaa → bbb"])
+
+
+def test_output_saves_markdown_without_source_text(tmp_path, capsys):
+    dataset = tmp_path / "eval.jsonl"
+    item = {
+        "question_id": "Q1",
+        "question": "기간?",
+        "answer": "12개월",
+        "turn": "단일",
+        "question_type": "사실 추출형",
+        "reviewed_evidence": [{"quote": "기간 12개월"}],
+    }
+    dataset.write_text(json.dumps(item, ensure_ascii=False), encoding="utf-8")
+    base = _saved_run(tmp_path / "base.jsonl", ["없음"], index="aaa")
+    new = _saved_run(tmp_path / "new.jsonl", ["기간 12개월"], index="aaa")
+    output = tmp_path / "reports" / "비교.md"
+    argv = [base, new, "--dataset", str(dataset), "--output", str(output)]
+
+    compare.main(argv)
+
+    text = output.read_text(encoding="utf-8")
+    assert "| 설정 파일 | base.yaml | new.yaml |" in text
+    assert "| evidence_recall | 1 | 0 | 0 | 0 | 1 | 아니요 | 없음 |" in text
+    assert "| Q1 | 사실 추출형 | 단일 문서 | 0.0 | 1.0 |" in text
+    assert "12개월" not in text
+    assert "비교 결과 저장" in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        compare.main(argv)

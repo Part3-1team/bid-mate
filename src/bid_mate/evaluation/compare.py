@@ -8,6 +8,7 @@
 
 import argparse
 import math
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +54,9 @@ UNSCORED = "채점 안 됨"
 # 결과마다 같아야 공정한 비교가 되는 값입니다.
 CHECKED_FIELDS = ("mode", "evaluation_settings", "config_file", "parsed_dbs")
 SETTING_SECTIONS = ("chunking", "embedding", "retrieval", "generation")
+
+# 출력할 제목과 내용(표 또는 여러 줄)입니다.
+Section = tuple[str, pd.DataFrame | list[str]]
 
 
 def question_scope(question_type: Any, source_files: Any = None) -> str:
@@ -280,6 +284,11 @@ def check_comparable(
     for field in ("config_file", "parsed_dbs", "selected_files"):
         if base_info.get(field) != new_info.get(field):
             changed.append(f"{field}: {base_info.get(field)} → {new_info.get(field)}")
+    for field in ("index", "code_version"):
+        # 이 값을 남기기 전에 만든 결과에는 없으므로, 둘 다 있을 때만 비교합니다.
+        before, after = base_info[field], new_info[field]
+        if before and after and before != after:
+            changed.append(f"{field}: {before} → {after}")
     for section in SETTING_SECTIONS:
         before = (base_info.get("settings") or {}).get(section) or {}
         after = (new_info.get("settings") or {}).get(section) or {}
@@ -296,7 +305,35 @@ def _run_info(results: list[dict[str, Any]]) -> dict[str, Any]:
         "dataset": (first.get("dataset") or {}).get("sha256"),
         "settings": first.get("settings"),
         "selected_files": first.get("selected_files"),
+        "index": first.get("index"),
+        "code_version": first.get("code_version"),
         **{field: first.get(field) for field in CHECKED_FIELDS},
+    }
+
+
+def describe_run(path: Path, results: list[dict[str, Any]]) -> dict[str, str]:
+    """실험 기록표에 옮겨 적을 실행 정보입니다. 기록이 없는 값은 `-`로 둡니다."""
+    completed = [row for row in results if row.get("status") == "completed"]
+    first = completed[0] if completed else {}
+    dataset = first.get("dataset") or {}
+    seconds = pd.Series([row.get("latency") for row in completed], dtype=float)
+    # 답변 비용에 질문 재작성(R5) 비용을 더합니다.
+    costs = [
+        cost
+        for row in completed
+        for cost in (row.get("cost_usd"), (row.get("rewrite") or {}).get("cost_usd"))
+        if cost is not None
+    ]
+    return {
+        # 파일 이름은 날짜마다 run_01부터라 날짜 폴더를 함께 적습니다.
+        "결과 파일": f"{path.parent.name}/{path.name}",
+        "설정 파일": Path(first.get("config_file") or "-").name,
+        "평가셋": f"{dataset.get('name', '-')} ({(dataset.get('sha256') or '-')[:8]})",
+        "인덱스": first.get("index") or "-",
+        "코드 버전": first.get("code_version") or "-",
+        "완료 문항": str(len(completed)),
+        "질문당 시간(중앙값)": f"{seconds.median():.2f}초" if seconds.count() else "-",
+        "LLM 비용 합계": f"${sum(costs):.4f}" if costs else "-",
     }
 
 
@@ -331,7 +368,12 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="다중 턴 후속 질문을 빼고 비교합니다 (청킹 보고서의 37문항 기준)",
     )
+    parser.add_argument(
+        "--output", type=Path, help="비교 결과를 저장할 Markdown 파일 (예: 비교.md)"
+    )
     args = parser.parse_args(argv)
+    if args.output and args.output.exists():
+        parser.error(f"이미 있는 파일입니다. 다른 이름을 쓰세요: {args.output}")
     metrics = tuple(args.metrics)
 
     config = (
@@ -343,44 +385,88 @@ def main(argv: list[str] | None = None) -> None:
     base_results, new_results = load_dataset(args.base), load_dataset(args.new)
 
     warnings, changed = check_comparable(base_results, new_results)
-    for warning in warnings:
-        print("[경고]", warning)
-    print("바뀐 설정:", *(changed or ["없음"]), sep="\n  ")
-
     base_rows = score_results(dataset, base_results, strip_markup=strip_markup)
     new_rows = score_results(dataset, new_results, strip_markup=strip_markup)
     compared = compare_runs(
         base_rows, new_rows, metrics, exclude_follow_ups=args.exclude_follow_ups
     )
 
+    runs = pd.DataFrame(
+        {
+            "기준": describe_run(args.base, base_results),
+            "비교": describe_run(args.new, new_results),
+        }
+    ).rename_axis("항목")
+    sections: list[Section] = [
+        ("실행 정보", runs),
+        ("바뀐 설정", changed or ["없음"]),
+        ("채택 기준 (문항별 비교)", summarize_comparison(compared, metrics)),
+    ]
+    if warnings:
+        sections.insert(0, ("경고", [f"[경고] {warning}" for warning in warnings]))
+    # 기존 문항과 추가 문항의 결과가 서로 반대인지 볼 수 있도록 나눠서도 셉니다.
+    sections += [
+        (f"채택 기준: {name} ({len(group)}문항)", summarize_comparison(group, metrics))
+        for name, group in group_by_subset(compared).items()
+        if name != ALL_SUBSETS
+    ]
+    sections.append(("찾은 근거 문장 수", [str(found_evidence_total(compared))]))
+    for label, rows in (("기준", base_rows), ("비교", new_rows)):
+        table = summarize_by_group(
+            rows, metrics, exclude_follow_ups=args.exclude_follow_ups
+        )
+        sections.append((f"{label} 지표 (전체·범위별·유형별)", table.round(3)))
+    sections.append(_changed_questions(compared, metrics))
+
     with pd.option_context("display.width", 200, "display.max_columns", None):
-        print("\n## 채택 기준 (문항별 비교)")
-        print(summarize_comparison(compared, metrics).to_string())
-        # 기존 문항과 추가 문항의 결과가 서로 반대인지 볼 수 있도록 나눠서도 셉니다.
-        for name, group in group_by_subset(compared).items():
-            if name != ALL_SUBSETS:
-                print(f"\n### {name} ({len(group)}문항)")
-                print(summarize_comparison(group, metrics).to_string())
-        print("\n찾은 근거 문장 수:", found_evidence_total(compared))
-        for label, rows in (("기준", base_rows), ("비교", new_rows)):
-            print(f"\n## {label} 지표 (전체·범위별·유형별)")
-            table = summarize_by_group(
-                rows, metrics, exclude_follow_ups=args.exclude_follow_ups
+        for title, body in sections:
+            print(f"\n## {title}")
+            print(
+                body.to_string() if isinstance(body, pd.DataFrame) else "\n".join(body)
             )
-            print(table.round(3).to_string())
-        changed_rows = [
-            row
-            for row in compared
-            if any(
-                row[f"{metric}_change"] in (IMPROVED, WORSENED) for metric in metrics
-            )
-        ]
-        print(f"\n## 달라진 문항 ({len(changed_rows)}개)")
-        if changed_rows:
-            columns = ["question_id", "question_type", "scope"] + [
-                f"{metric}_{part}" for metric in metrics for part in ("base", "new")
-            ]
-            print(pd.DataFrame(changed_rows)[columns].round(3).to_string(index=False))
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(to_markdown(sections), encoding="utf-8")
+        print("\n비교 결과 저장:", args.output)
+
+
+def _changed_questions(
+    compared: list[dict[str, Any]], metrics: tuple[str, ...]
+) -> Section:
+    rows = [
+        row
+        for row in compared
+        if any(row[f"{metric}_change"] in (IMPROVED, WORSENED) for metric in metrics)
+    ]
+    title = f"달라진 문항 ({len(rows)}개)"
+    if not rows:
+        return title, ["없음"]
+    columns = ["question_id", "question_type", "scope"] + [
+        f"{metric}_{part}" for metric in metrics for part in ("base", "new")
+    ]
+    return title, pd.DataFrame(rows)[columns].round(3).set_index("question_id")
+
+
+def to_markdown(sections: Iterable[Section]) -> str:
+    """비교 결과를 노션에 붙여 넣을 수 있는 Markdown으로 바꿉니다. 원문은 없습니다."""
+    lines = ["# 실험 비교 결과"]
+    for title, body in sections:
+        lines += ["", f"## {title}", ""]
+        if not isinstance(body, pd.DataFrame):
+            lines += [f"- {line}" for line in body]
+            continue
+        table = body.reset_index()
+        rows = [list(table.columns), ["---"] * len(table.columns), *table.to_numpy()]
+        lines += ["| " + " | ".join(map(_cell, row)) + " |" for row in rows]
+    return "\n".join(lines) + "\n"
+
+
+def _cell(value: Any) -> str:
+    if isinstance(value, bool):
+        return "예" if value else "아니요"
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return "-"
+    return str(value).replace("|", "\\|")
 
 
 if __name__ == "__main__":

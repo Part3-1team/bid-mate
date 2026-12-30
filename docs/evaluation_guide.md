@@ -125,6 +125,7 @@ uv run python -m bid_mate.evaluation.run --config configs/experiments/ret_baseli
 - 채점은 기존 채점 명령으로 합니다. 문서 지표(`source_recall`·`mrr`)와 근거 지표(`evidence_recall`·`evidence_hit`·`evidence_mrr`)만 나오고, 답변 지표(`key_field_*`, 답변·거절 판정)는 채점하지 않습니다(None).
 - 검색 청크로 채점하므로 `logging.save_results: true`가 필요합니다. `false`이면 실행 전에 오류로 알립니다.
 - `--resume`은 같은 방식(검색 단독/생성)의 결과만 이어서 쓸 수 있습니다.
+- 결과에는 실행한 코드의 커밋(`code_version`, 커밋하지 않은 수정이 있으면 `-dirty`)과 인덱스 폴더 이름(`index`)도 남습니다. 생성 평가도 같습니다.
 - 결과의 `evaluation_settings`에 `retrieval_only`와 채점 설정(`strip_markup`)을 남겨, 채점 조건이 같은 결과끼리 비교할 수 있게 합니다.
 
 ### 정답 근거 평가 (`evaluation.oracle_context`)
@@ -227,7 +228,7 @@ uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
 기준 실험과 비교 실험의 결과 파일을 같은 문항끼리 맞대어, 실험 계획서 4.3절 채택 기준 표를 만듭니다. API를 호출하지 않습니다.
 
 ```sh
-uv run python -m bid_mate.evaluation.compare 기준.jsonl 비교.jsonl
+uv run python -m bid_mate.evaluation.compare 기준.jsonl 비교.jsonl --config 실험설정.yaml --output outputs/runs/비교.md
 ```
 
 - 두 결과를 공식 채점 코드로 채점한 뒤 지표마다 문항을 `좋아짐`·`나빠짐`·`같음`·`채점 안 됨`(한쪽이라도 None)으로 나눕니다. 기본 지표는 `evidence_recall`·`evidence_mrr`(주 지표)과 `source_recall`·`mrr`(보조)입니다. Generation 실험은 `--metrics key_field_recall key_field_match`처럼 바꿉니다.
@@ -238,6 +239,8 @@ uv run python -m bid_mate.evaluation.compare 기준.jsonl 비교.jsonl
 - 비교 전에 문항 집합, 평가셋 해시, 평가 방식(검색 단독/생성), 채점 설정(`strip_markup`)이 다르면 경고합니다. 두 결과에서 바뀐 설정값(예: `retrieval.top_k: 5 → 10`)도 출력해, 한 번에 하나만 바꿨는지 확인할 수 있습니다.
 - 평가셋은 `configs/evaluation.yaml`의 경로를 쓰고, `--config` 또는 `--dataset`으로 바꿀 수 있습니다. `--dataset`은 평가셋 경로만 바꾸며 `--config`의 `strip_markup`은 기준·비교 결과와 정답 근거 개수에 동일하게 적용합니다.
 - 평가셋에 `subset`이 있으면 기존·추가 문항을 나눠서도 보여 줍니다.
+- 맨 위 `실행 정보`에 두 결과의 설정 파일, 평가셋, 인덱스, 코드 버전, 시간, LLM 비용(질문 재작성 포함)을 보여 줍니다. 기록이 없는 예전 결과는 `-`로 나옵니다.
+- `--output`을 주면 같은 내용을 Markdown 표로 저장합니다. 노션 기록표에 옮길 때 씁니다. 이미 있는 파일은 덮어쓰지 않습니다.
 - 노트북에서는 `bid_mate.evaluation.compare`의 `score_results`, `compare_runs`, `summarize_comparison`, `summarize_by_group`, `check_comparable`을 직접 부릅니다. 출력에는 원문 없이 문항 ID와 지표만 나옵니다.
 
 ## 저장된 결과를 노트북에서 평가·시각화하기

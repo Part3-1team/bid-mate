@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +48,18 @@ def get_oracle_context(config: dict[str, Any]) -> bool:
     if not isinstance(value, bool):
         raise TypeError("evaluation.oracle_context는 true 또는 false여야 합니다.")
     return value
+
+
+def get_code_version() -> str | None:
+    """실행한 코드의 커밋입니다. 커밋하지 않은 수정이 있으면 `-dirty`가 붙습니다."""
+    command = ["git", "describe", "--always", "--dirty", "--exclude=*"]
+    try:
+        done = subprocess.run(
+            command, cwd=ROOT, capture_output=True, text=True, check=True
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None  # Git이 없거나 저장소가 아닌 곳에서 실행한 경우입니다.
+    return done.stdout.strip() or None
 
 
 def _resume_fingerprint(
@@ -169,6 +182,9 @@ def main(argv: list[str] | None = None) -> None:
     run_path = (
         create_run_file(evaluation["output_dir"] / "runs") if save_results else None
     )
+    code_version = get_code_version() if run_path else None
+    # 정답 근거 평가는 인덱스를 쓰지 않아 None입니다.
+    index_dir = getattr(store, "index_dir", None)
     if run_path:
         print("결과 저장:", run_path)
 
@@ -264,6 +280,8 @@ def main(argv: list[str] | None = None) -> None:
                     "selected_files": config["data"].get("selected_files") or [],
                     "config_file": config["config_file"],
                     "dataset": {"name": dataset_path.name, "sha256": dataset_sha256},
+                    "index": index_dir.name if index_dir else None,
+                    "code_version": code_version,
                     "resume_fingerprint": fingerprint,
                 }
             )
