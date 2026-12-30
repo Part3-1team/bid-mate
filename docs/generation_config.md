@@ -87,6 +87,8 @@ generation:
 uv run python -m bid_mate.evaluation.run --config configs/experiments/gen_v2a.yaml
 ```
 
+- 위 파일은 모두 임시 800자 청킹을 씁니다. 최종 청킹에서는 `final_g0.yaml`(G0와 같은 생성 설정)과
+  `final_g4.yaml`(3순위와 같은 생성 설정)을 비교합니다. 청킹이 다른 결과끼리는 비교하지 않습니다.
 - 60문항 결과를 채점하거나 비교할 때는 `score`와 `compare`에도
   `--config configs/experiments/v2_parsed_800.yaml`을 붙입니다. 빼면 `evaluation.yaml`의 43문항을 읽습니다.
 - `gen_oracle.yaml`은 다른 실험이 이어받지 않습니다. 이어받으면 뒤 실험에도 정답 근거가 들어갑니다.
