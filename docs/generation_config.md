@@ -75,7 +75,7 @@ generation:
 실행합니다. 결과를 파일로 남기려면 `save_results`가 `true`여야 합니다.
 
 ```yaml
-base: ../evaluation.yaml
+base: v2_parsed.yaml
 generation:
   prompt: v2a
 logging:
