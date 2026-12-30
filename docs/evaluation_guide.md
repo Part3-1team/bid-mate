@@ -216,8 +216,9 @@ uv run python -m bid_mate.evaluation.score outputs/runs/날짜/run_01.jsonl
 추가 설정의 90개 파일명은 현재 원본 ZIP을 기준으로 하므로 ZIP을 바꾸면 두 문서
 목록을 다시 검증해야 합니다. `selected_files: []`는 90개가 아니라 ZIP 전체를 읽습니다.
 
-추가 노트북 `notebooks/03_experiments/01_evaluation_v2.ipynb`에서 질문과
-정답·근거를 원문 검수하고 추가 평가셋을 저장한 뒤 아래 명령을 실행합니다.
+추가 평가는 `data/raw/evaluation/evaluation_v2_review_final.jsonl`을 사용합니다.
+추가 노트북 `notebooks/03_experiments/01_evaluation_v2.ipynb`의 평가 실행
+부분 또는 아래 명령으로 검수한 평가셋을 실행합니다.
 기본 평가 또는 통합 평가셋 저장 시에는 기본 평가셋의 빈 검수 답안도 확인해야 합니다. 평가 실행은 인덱스 생성 및
 외부 API 호출에 따른 비용이 발생할 수 있습니다.
 
@@ -239,7 +240,8 @@ uv run python -m bid_mate.evaluation.run --config configs/evaluation_v2.yaml
 추가 평가 노트북은 기본 `answer_review_final.csv`와 같은 18개 열의
 `data/raw/evaluation/evaluation_v2_review.csv`를 검수 입력으로 사용합니다.
 Excel에서 CSV UTF-8로 저장하고, 노트북의 검수 CSV 변환 셀을 실행하면
-`evaluation_v2.yaml`에 지정된 `evaluation_v2_additional.jsonl`이 생성됩니다.
+별도 파일 `evaluation_v2_additional.jsonl`이 생성됩니다. 이 파일을 평가에
+사용하려면 `evaluation_v2.yaml`의 `dataset_path`를 변경합니다.
 정답 문서와 근거는 기존 평가셋과 같은 JSON 배열로 기록합니다. 검수 완료된
 17문항만 허용하며, 기존 JSONL의 내용이 바뀌면 덮어쓰기 전에 백업합니다.
 CSV 파일을 다른 이름으로 저장했다면 노트북의 `REVIEW_CSV_PATH`를 바꿉니다.

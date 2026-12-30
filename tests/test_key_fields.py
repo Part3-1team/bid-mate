@@ -288,3 +288,64 @@ def test_indexed_document_distinguishes_unconfirmed_value_from_wrong_value():
             "correct",
             expected,
         ]
+
+
+def test_parallel_shared_prohibition_and_opposite_condition():
+    fields = (
+        "공동수급=공동수급과 하도급은 모두 불허|공동수급 불허;"
+        "하도급=공동수급과 하도급은 모두 불허|하도급 불허"
+    )
+    assert (
+        score_key_fields(fields, "공동수급과 하도급은 모두 불허됩니다.")[
+            "key_field_match"
+        ]
+        is True
+    )
+    assert (
+        score_key_fields(fields, "공동수급과 하도급은 모두 허용됩니다.")[
+            "key_field_match"
+        ]
+        is False
+    )
+    assert (
+        score_key_fields(fields, "공동수급은 불허, 하도급은 허용됩니다.")[
+            "key_field_match"
+        ]
+        is False
+    )
+
+
+def test_phase_scopes_for_table_prose_and_swapped_periods():
+    fields = (
+        "전체기간=총 6개월;1차기간=계약일부터 4개월;"
+        "2차기간=1차 사업 완료일부터 2개월;1차시스템=시스템 구축;"
+        "1차데이터=초기 데이터 구축;2차SW=리포팅툴 사용 S/W;"
+        "2차출력양식=리포트 출력양식 개발"
+    )
+    prose = (
+        "사업기간은 총 6개월이며, 1차 사업은 계약일부터 4개월, "
+        "2차 사업은 1차 사업 완료일부터 2개월입니다. "
+        "1차 사업은 시스템 구축 및 초기 데이터 구축을 수행합니다. "
+        "2차 사업은 리포팅툴 사용 S/W 및 리포트 출력양식 개발을 수행합니다."
+    )
+    table = (
+        "사업기간은 총 6개월입니다.\n\n| 구분 | 기간 | 사업 내용 |\n|---|---|---|\n"
+        "| 1차 사업 | 계약일부터 4개월 | 시스템 구축 및 초기 데이터 구축 |\n"
+        "| 2차 사업 | 1차 사업 완료일부터 2개월 | 리포팅툴 사용 S/W 및 리포트 출력양식 개발 |"
+    )
+    for response in (prose, table):
+        assert (
+            score_key_fields(fields, response, question_type="비교")["key_field_match"]
+            is True
+        )
+        swapped = (
+            response.replace("계약일부터 4개월", "TEMP")
+            .replace("1차 사업 완료일부터 2개월", "계약일부터 4개월")
+            .replace("TEMP", "1차 사업 완료일부터 2개월")
+        )
+        result = score_key_fields(
+            fields, swapped, question_type="비교", include_details=True
+        )
+        assert result["key_field_match"] is False
+        details = {d["field"]: d["status"] for d in result["key_field_details"]}
+        assert details["1차기간"] == details["2차기간"] == "incorrect"

@@ -432,6 +432,47 @@ def _field_scopes(
         key: match.groups() for key in keys if (match := REPORT_FIELD.fullmatch(key))
     }
     for segment in segments:
+        # 공통 서술어가 둘 이상의 대상을 함께 수식할 때 절 전체를 보존합니다.
+        shared = re.search(
+            r"(?P<a>[가-힣a-z0-9_]+)\s*(?:과|와|및)\s*"
+            r"(?P<b>[가-힣a-z0-9_]+?)(?:은|는|이|가)?\s+모두\s+"
+            r"(?:불허|금지|불가|허용)",
+            segment,
+        )
+        if shared:
+            for subject in (shared["a"], shared["b"]):
+                if subject in scoped:
+                    scoped[subject].append(segment)
+
+        # '2차 사업은 1차 사업 완료일부터'의 1차는 주어가 아닌 기산점입니다.
+        stage_fields = {
+            key: match.groups()
+            for key in keys
+            if (
+                match := re.fullmatch(
+                    r"([0-9]+차)(기간|시스템|데이터|sw|출력양식)", key
+                )
+            )
+        }
+        if stage_fields:
+            for clause in re.split(r"[,;]\s*", segment):
+                stage = re.match(
+                    r"^(?:(?:기간|사업 내용)\s+)?(?P<stage>[0-9]+차)\s*사업"
+                    r"(?P<label>\s+기간|\s+사업 내용|은|는)\s*:?\s*(?P<body>.*)$",
+                    clause.strip(),
+                )
+                if stage:
+                    label = stage["label"].strip()
+                    for key, (name, attribute) in stage_fields.items():
+                        if name != stage["stage"]:
+                            continue
+                        if label == "기간" and attribute != "기간":
+                            continue
+                        if label == "사업 내용" and attribute == "기간":
+                            continue
+                        scoped[key].append(stage["body"])
+                if "전체기간" in scoped and re.search(r"(?:전체\s*)?사업기간", clause):
+                    scoped["전체기간"].append(clause)
         markers = []
         for marker in pattern.finditer(segment):
             if not markers or aliases[markers[-1][0]] != aliases[marker[0]]:

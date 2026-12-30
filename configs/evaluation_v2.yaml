@@ -94,7 +94,7 @@ data:
   - 한영대학_한영대학교 특성화 맞춤형 교육환경 구축 - 트랙운영 학사정보.hwp
   parsed_sqlite_path: data/index/parsed_hwp_96_v2.sqlite
 evaluation:
-  dataset_path: data/raw/evaluation/evaluation_v2_additional.jsonl
+  dataset_path: data/raw/evaluation/evaluation_v2_review_final.jsonl
   output_dir: outputs
   judge_model: gpt-6-luna
 logging:
