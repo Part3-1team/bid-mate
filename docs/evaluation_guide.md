@@ -279,3 +279,41 @@ uv run python -m bid_mate.evaluation.compare 기준.jsonl 비교.jsonl
 - 근거 문장이 청크 경계에서 잘리면 찾지 못한 것으로 셉니다. 청크가 작을수록 불리할 수 있습니다.
 - 핵심 값은 문자열로 비교하므로 같은 금액이라도 표현이 다르면 불일치할 수 있습니다.
 - 평가 노트북의 RAGAS와 문서 MRR은 저장된 결과를 대상으로 사용합니다. RAGAS는 선택적 API 호출이며 문서 MRR에는 검색 문서의 순위 정보가 필요합니다. 근거 MRR과 문서 MRR은 서로 다른 지표입니다.
+
+## 기본 평가와 추가 평가 분리
+
+기본 평가 `configs/evaluation.yaml`은 10문서·43문항을, 추가 평가
+`configs/evaluation_v2.yaml`은 기본 10문서를 제외한 90문서·17문항을
+사용합니다. 두 설정 모두 `baseline.yaml`의 청킹·검색·모델 설정을 상속합니다.
+추가 설정의 90개 파일명은 현재 원본 ZIP을 기준으로 하므로 ZIP을 바꾸면 두 문서
+목록을 다시 검증해야 합니다. `selected_files: []`는 90개가 아니라 ZIP 전체를 읽습니다.
+
+추가 평가는 `data/raw/evaluation/evaluation_v2_review_final.jsonl`을 사용합니다.
+추가 노트북 `notebooks/03_experiments/01_evaluation_v2.ipynb`의 평가 실행
+부분 또는 아래 명령으로 검수한 평가셋을 실행합니다.
+기본 평가 또는 통합 평가셋 저장 시에는 기본 평가셋의 빈 검수 답안도 확인해야 합니다. 평가 실행은 인덱스 생성 및
+외부 API 호출에 따른 비용이 발생할 수 있습니다.
+
+```sh
+uv run python -m bid_mate.evaluation.run
+uv run python -m bid_mate.evaluation.run --config configs/evaluation_v2.yaml
+```
+
+각 명령이 출력하는 결과 파일 경로를 각각 기본 노트북과 추가 노트북의
+`RESULT_PATH`에 지정해 채점합니다. 추가 노트북의 준비 단계는 기본 10개와 추가
+90개가 겹치지 않는지 검사하며, 채점 단계는 추가 평가 설정과 평가셋을 읽습니다.
+통합 60문항을 분석할 경우 두 결과의 문항 ID와 평가셋을 맞춰야 하며,
+10문서와 90문서라는 서로 다른 검색 조건에서 나온 결과임을 명시합니다.
+공통 질문의 정답 문서가 많으면 현재 `top_k: 5`에서 전체 출처 재현율에 한계가
+있으므로 질문과 검색 조건을 함께 검토합니다.
+
+추가 평가와 v3 통합 평가는 `data/index/parsing_data_1228/files/`의 HWP·PDF SQLite를 공통 `data.parsed_dbs` 로더로 읽습니다. PDF는 공통 로더의 GFM 본문을 사용하므로 이전 v2·v3 실행과 파싱 조건이 달라집니다. 결과 비교 시 데이터·파싱 조건을 기록하고 이전 결과와 구분하세요. SQLite는 로컬에서 관리하고 동일한 파일을 별도로 공유합니다. `save_results`는 평가 실행 결과 저장 여부입니다. 노트북에서 `RUN_RAGAS = False`여도 새 답변 생성과 인덱싱은 API를 호출합니다.
+
+추가 평가 노트북은 기본 `answer_review_final.csv`와 같은 18개 열의
+`data/raw/evaluation/evaluation_v2_review.csv`를 검수 입력으로 사용합니다.
+Excel에서 CSV UTF-8로 저장하고, 노트북의 검수 CSV 변환 셀을 실행하면
+별도 파일 `evaluation_v2_additional.jsonl`이 생성됩니다. 이 파일을 평가에
+사용하려면 `evaluation_v2.yaml`의 `dataset_path`를 변경합니다.
+정답 문서와 근거는 기존 평가셋과 같은 JSON 배열로 기록합니다. 검수 완료된
+17문항만 허용하며, 기존 JSONL의 내용이 바뀌면 덮어쓰기 전에 백업합니다.
+CSV 파일을 다른 이름으로 저장했다면 노트북의 `REVIEW_CSV_PATH`를 바꿉니다.
