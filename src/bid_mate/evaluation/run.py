@@ -8,6 +8,7 @@ from typing import Any
 
 from bid_mate.config import ROOT, load_config, should_save_results
 from bid_mate.evaluation.dataset import load_dataset, prepare_evaluation_rows
+from bid_mate.generation.cost import estimate_cost
 from bid_mate.pipeline import answer_question, prepare_index
 from bid_mate.run_records import append_record, create_run_file
 
@@ -31,6 +32,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--resume", type=Path, help="완료 문항을 재사용할 기존 평가 결과"
     )
+    parser.add_argument("--config", type=Path, help="평가 설정 대신 쓸 설정 파일")
+    parser.add_argument("--dataset", type=Path, help="설정 대신 쓸 평가셋 JSONL 파일")
     args = parser.parse_args(argv)
     previous_results = load_dataset(args.resume) if args.resume else []
     completed = {
@@ -38,10 +41,12 @@ def main(argv: list[str] | None = None) -> None:
         for result in previous_results
         if result["status"] == "completed"
     }
-    config = load_evaluation_config()
+    config = (
+        load_evaluation_config(args.config) if args.config else load_evaluation_config()
+    )
     save_results = should_save_results(config)
     evaluation = config["evaluation"]
-    dataset_path = evaluation["dataset_path"]
+    dataset_path = args.dataset or evaluation["dataset_path"]
     if not dataset_path.is_file():
         raise FileNotFoundError(f"평가셋을 찾을 수 없습니다: {dataset_path}")
 
@@ -113,6 +118,7 @@ def main(argv: list[str] | None = None) -> None:
                     "latency": answer["latency"],
                     "generation_seconds": answer["seconds"],
                     "usage": answer["usage"],
+                    "cost_usd": estimate_cost(answer["usage"], config["generation"]),
                     "settings": {
                         name: config[name]
                         for name in ("chunking", "embedding", "retrieval", "generation")
@@ -122,6 +128,10 @@ def main(argv: list[str] | None = None) -> None:
                     "dataset": {"name": dataset_path.name, "sha256": dataset_sha256},
                 }
             )
+
+            for name in ("citations", "refused", "missing"):
+                if name in answer:
+                    result[name] = answer[name]
 
         completed[question_id] = result
         if run_path:

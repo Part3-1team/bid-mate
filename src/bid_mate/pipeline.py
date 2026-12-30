@@ -10,8 +10,10 @@ from langchain_community.vectorstores import FAISS
 from bid_mate.chunking.split import split_documents
 from bid_mate.config import should_save_results
 from bid_mate.embedding.openai import create_embeddings
-from bid_mate.generation.openai import generate_answer
+from bid_mate.generation.cost import estimate_cost
+from bid_mate.generation.openai import generate_answer, generation_features
 from bid_mate.preprocessing.parse import parse_documents
+from bid_mate.preprocessing.parsed import load_parsed_documents
 from bid_mate.retrieval.index import build_index, get_index_dir, load_index
 from bid_mate.retrieval.search import retrieve_documents
 from bid_mate.run_records import append_record, create_run_file
@@ -23,9 +25,17 @@ def prepare_index(config: dict[str, Any]) -> FAISS:
     index_dir = get_index_dir(config)
     store = load_index(index_dir, embeddings)
     if store is None:
-        chunks = split_documents(parse_documents(config), config)
+        chunks = split_documents(load_documents(config), config)
         store = build_index(chunks, embeddings, index_dir)
     return store
+
+
+def load_documents(config: dict[str, Any]) -> list[dict[str, Any]]:
+    """`data.parsed_dbs`가 있으면 파싱 결과 DB를, 없으면 ZIP을 직접 파싱해 읽습니다."""
+    data = config["data"]
+    if data.get("parsed_dbs"):
+        return load_parsed_documents(data["parsed_dbs"], data.get("selected_files"))
+    return parse_documents(config)
 
 
 def answer_question(
@@ -46,16 +56,26 @@ def answer_question(
     started = time.perf_counter()
     search_query = question
     generation_question = question
+    generation_history = None
+    history_mode = generation_features(config.get("generation", {}))["history_mode"]
     if history is not None:
         previous_question, previous_answer = history
         search_query = f"{previous_question} {question}"
-        generation_question = (
-            f"이전 질문: {previous_question}\n"
-            f"이전 답변: {previous_answer}\n"
-            f"후속 질문: {question}"
-        )
+        if history_mode == "messages":
+            generation_history = [history]
+        else:
+            generation_question = (
+                f"이전 질문: {previous_question}\n"
+                f"이전 답변: {previous_answer}\n"
+                f"후속 질문: {question}"
+            )
     hits = retrieve_documents(search_query, store, config)["hits"]
-    result = generate_answer(generation_question, hits, config)
+    if generation_history is None:
+        result = generate_answer(generation_question, hits, config)
+    else:
+        result = generate_answer(
+            generation_question, hits, config, history=generation_history
+        )
     if include_details:
         result["contexts"] = [hit["text"] for hit in hits]
         result["ranked_sources"] = [hit["document_id"] for hit in hits]
@@ -79,6 +99,8 @@ def _log_run(
         "question": question,
         "config_file": config.get("config_file"),
         "selected_files": config["data"].get("selected_files") or [],
+        # 어느 파싱 결과로 검색했는지 남깁니다. 없으면 ZIP을 직접 파싱한 실행입니다.
+        "parsed_dbs": [Path(p).name for p in config["data"].get("parsed_dbs") or []],
         "settings": {
             name: config[name]
             for name in ("chunking", "embedding", "retrieval", "generation")
@@ -89,5 +111,8 @@ def _log_run(
         ],
         "generation_seconds": result["seconds"],
         "usage": result["usage"],
+        "cost_usd": estimate_cost(result["usage"], config["generation"]),
     }
+    if "citations" in result:
+        record["citations"] = result["citations"]
     append_record(run_path, record)

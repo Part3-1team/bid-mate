@@ -1,0 +1,16 @@
+# V2 파싱 결과(sqlite)로 실행합니다. 문서 목록·청킹·검색·생성은 evaluation.yaml과 같습니다.
+# ZIP을 직접 파싱하지 않으므로 Windows에서도 PDF 15차 파서 없이 같은 데이터를 씁니다.
+#
+# 파일은 팀 구글 드라이브 parsing_data_1228 폴더에서 받아 data/processed/parsing/에 둡니다.
+# 받은 파일이 같은지 SHA-256으로 확인합니다(macOS: shasum -a 256 <파일>).
+#   parsed_hwp_96_v2.sqlite  HWP 96개, 팀 공통 형식(store.py)
+#     f40086f5c6ca7d7b8bb56f911e0a374f93131c383480fe4e1dfb31cb73d57804
+#   parsed_pdf_4.sqlite      PDF 4개, PDF 15차 형식(output_json)
+#     a1ae96e930635788f3e1fd35d8de71c47938e36a84cf7a90acd192b9f3749fc2
+# 파싱 결과가 바뀌면 파일명을 바꿔 올리고 이 목록과 해시를 함께 고칩니다.
+base: ../evaluation.yaml
+
+data:
+  parsed_dbs:
+    - data/processed/parsing/parsed_hwp_96_v2.sqlite
+    - data/processed/parsing/parsed_pdf_4.sqlite
