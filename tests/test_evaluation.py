@@ -350,6 +350,21 @@ def test_classify_abstention(response, status, expected):
         assert is_refusal(response) == (expected == "거절")
 
 
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        ("금액은 5억 원입니다.[1] 기간은 문서에서 찾을 수 없습니다.", "부분 답변"),
+        ("금액은 5억 원입니다.[1, 2]기간은 문서에서 찾을 수 없습니다.", "부분 답변"),
+        ("금액은 5억 원입니다[1]. 기간은 문서에서 찾을 수 없습니다.", "부분 답변"),
+        ("금액은 5억 원입니다.[1] 기간은 12개월입니다.[2]", "답변"),
+        ("문서에서 찾을 수 없습니다.[1]", "거절"),
+        ("[1] 문서에서 찾을 수 없습니다.", "거절"),
+    ],
+)
+def test_classify_abstention_ignores_citation_numbers(response, expected):
+    assert classify_abstention(response) == expected
+
+
 def test_summarize_abstention_counts_partial_and_excludes_unscored():
     scores = [
         {"expected_behavior": "답변", "actual_behavior": "부분 답변"},

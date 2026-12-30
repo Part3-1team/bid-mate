@@ -12,6 +12,7 @@ from bid_mate.evaluation.check_answer import check_answer
 from bid_mate.evaluation.dataset import load_dataset, prepare_evaluation_rows
 from bid_mate.evaluation.key_fields import score_key_fields
 from bid_mate.evaluation.run import RETRIEVAL_ONLY_MODE, load_evaluation_config
+from bid_mate.generation.citations import CITATION
 
 # 생성 프롬프트의 고정 거절 문구도 보류 신호로 인식합니다.
 REFUSAL_PREFIXES = (
@@ -158,7 +159,10 @@ def classify_abstention(response: Any, status: str | None = None) -> str:
     if not isinstance(response, str) or not response.strip():
         return "빈 응답"
 
-    text = re.sub(r"【[^】]*】", "", response).replace("*", "")
+    # "…입니다.[1] …없습니다."처럼 마침표에 인용 번호가 붙으면 두 문장이 하나로 읽혀
+    # 부분 답변이 거절로 분류됩니다. 문장을 나누기 전에 번호를 빈칸으로 바꿉니다.
+    text = CITATION.sub(" ", response)
+    text = re.sub(r"【[^】]*】", "", text).replace("*", "")
     text = re.sub(r"(?m)^\s*출처\s*:.*$", "", text).strip()
     if not text:
         return "빈 응답"
