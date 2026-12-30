@@ -53,9 +53,9 @@ def merge_pages(documents: list[dict[str, Any]]) -> list[dict[str, Any]]:
             item["text"] += "\n\n"
         metadata = document["metadata"]
         # PDF는 page(쪽), 파싱 결과 DB의 HWP는 section(구역) 번호를 씁니다.
-        item["pages"].append(
-            (len(item["text"]), metadata.get("page", metadata.get("section")))
-        )
+        # 출처 표시(`source_label`)가 둘을 구분하므로 키를 그대로 남깁니다.
+        key = "page" if "page" in metadata else "section"
+        item["pages"].append((len(item["text"]), {key: metadata.get(key)}))
         item["text"] += page_text
         item["metadata"] = {
             "source": document["metadata"].get("source", document["document_id"])
@@ -126,7 +126,8 @@ def split_documents_by_headings(
 ) -> list[dict[str, Any]]:
     """문서를 정리하고 장·절 제목 기준으로 나눕니다. 반환 형식은 `split_documents`와 같습니다.
 
-    청크 metadata의 page는 청크가 시작하는 페이지 번호입니다. HWP 파싱 결과는 구역(section) 번호입니다.
+    청크 metadata의 page는 청크가 시작하는 페이지 번호입니다. 파싱 결과 DB의 HWP는 page 대신
+    section(구역 번호)을 남깁니다.
     """
     chunking = config["chunking"]
     levels = int(chunking.get("heading_levels", 2))
@@ -143,22 +144,22 @@ def split_documents_by_headings(
             document["text"], splitter, chunking["chunk_size"], levels
         )
         cursor = 0
-        last_page = None
+        location: dict[str, Any] = {}
         for text in texts:
             counts[document_id] += 1
             position = document["text"].find(text.split("\n", 1)[0], cursor)
             if position >= 0:
                 cursor = position + 1
                 starts = [
-                    page for offset, page in document["pages"] if offset <= position
+                    start for offset, start in document["pages"] if offset <= position
                 ]
-                last_page = starts[-1] if starts else last_page
+                location = starts[-1] if starts else location
             chunks.append(
                 {
                     "chunk_id": f"{document_id}__{counts[document_id]:04d}",
                     "document_id": document_id,
                     "text": text,
-                    "metadata": {**document["metadata"], "page": last_page},
+                    "metadata": {**document["metadata"], **location},
                 }
             )
     return chunks

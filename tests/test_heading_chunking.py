@@ -5,6 +5,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from bid_mate.chunking.chunk import chunk_documents
 from bid_mate.chunking.heading import clean_page, heading_level, split_by_headings
+from bid_mate.generation.context import source_label
 
 
 def _config(**chunking) -> dict:
@@ -56,6 +57,24 @@ def test_heading_strategy_merges_pages_and_records_start_page() -> None:
     assert [c["chunk_id"] for c in chunks] == ["a.hwp__0001", "a.hwp__0002"]
     assert [c["metadata"]["page"] for c in chunks] == [1, 3]
     assert chunks[1]["text"].startswith("Ⅱ. 요구")
+
+
+def test_heading_strategy_keeps_hwp_section_apart_from_page() -> None:
+    # HWP 구역 번호를 page로 남기면 출처가 "2번째 구역"이 아니라 "3쪽"으로 표시됩니다.
+    documents = [
+        {
+            "document_id": "a.hwp",
+            "text": f"{numeral}. 개요\n" + "가" * 90,
+            "metadata": {"source": "a.hwp", "section": section},
+        }
+        for section, numeral in ((1, "Ⅰ"), (2, "Ⅱ"))
+    ]
+    chunks = chunk_documents(documents, _config(strategy="heading"))
+    assert [c["metadata"] for c in chunks] == [
+        {"source": "a.hwp", "section": 1},
+        {"source": "a.hwp", "section": 2},
+    ]
+    assert source_label(chunks[1]) == "a.hwp, HWP 2번째 구역"
 
 
 def test_recursive_is_default_and_tables_are_converted_first() -> None:
