@@ -114,7 +114,7 @@ def test_all_uses_both(store):
 
 @pytest.mark.parametrize(
     ("name", "expected"),
-    [("ret_r4_document_filter", "single"), ("ret_r3_matched_documents", "multi")],
+    [("ret_r4_document_filter", "single"), ("ret_r3_matched_documents", "all")],
 )
 def test_experiment_configs(name, expected):
     config = load_config(ROOT / f"configs/experiments/{name}.yaml")
