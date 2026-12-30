@@ -94,8 +94,9 @@ logging:
 ### 규칙 검증
 
 `evaluation/check_answer.py`의 `check_answer(result, hits, context_format)`는 답변의 숫자가 검색된
-본문에 있는지, 인용 번호가 맞는지 무료로 확인합니다. 답변을 바꾸지 않으며 평가 실행에는 아직
-자동으로 연결하지 않았습니다.
+본문에 있는지, 인용 번호가 맞는지 무료로 확인합니다. 저장된 `contexts`를 이용해 `score.py`에서
+문항별 `verification_status`, `verify_ok`, `verification_detail`을 출력합니다. 답변과 문맥이 없거나
+검색 전용 결과면 검증 결과는 빈값입니다. 답변 원문은 변경하지 않습니다.
 
 ### 주의
 

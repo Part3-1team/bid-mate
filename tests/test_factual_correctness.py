@@ -119,3 +119,33 @@ def test_excluded_and_missing_inputs_do_not_use_judge(changes, enabled, status, 
         None,
     )
     assert record["directions"] == {}
+
+
+def test_ragas_receives_answer_without_citations_preserving_original(monkeypatch):
+    from bid_mate.evaluation.factual_correctness import TracedFactualCorrectness
+
+    mock = AsyncMock(side_effect=RuntimeError("test"))
+    monkeypatch.setattr(TracedFactualCorrectness, "ascore", mock)
+    item = {**SAMPLE, "response": "기간은 7개월 [1], 예산은 1억 원입니다 [2, 3]."}
+
+    asyncio.run(
+        evaluate_factual_correctness(
+            item, llm_factory("gpt-4o-mini", client=AsyncOpenAI(api_key="test-key"))
+        )
+    )
+
+    assert mock.await_args.kwargs["response"] == "기간은 7개월, 예산은 1억 원입니다."
+    assert item["response"] == "기간은 7개월 [1], 예산은 1억 원입니다 [2, 3]."
+
+
+def test_citation_only_response_is_not_sent_to_factual_judge(monkeypatch):
+    from bid_mate.evaluation.factual_correctness import TracedFactualCorrectness
+
+    mock = AsyncMock()
+    monkeypatch.setattr(TracedFactualCorrectness, "ascore", mock)
+    record = asyncio.run(
+        evaluate_factual_correctness({**SAMPLE, "response": "[1]"}, object())
+    )
+
+    assert (record["status"], record["reason"]) == ("failed", "missing_response")
+    mock.assert_not_awaited()

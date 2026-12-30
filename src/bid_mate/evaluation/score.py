@@ -7,6 +7,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
+from bid_mate.evaluation.check_answer import check_answer
 from bid_mate.evaluation.dataset import load_dataset, prepare_evaluation_rows
 from bid_mate.evaluation.key_fields import score_key_fields
 from bid_mate.evaluation.run import RETRIEVAL_ONLY_MODE, load_evaluation_config
@@ -342,10 +343,36 @@ def score_result(item: dict, result: dict, *, strip_markup: bool = False) -> dic
             "evidence_mrr": None,
         }
 
+    verification = {
+        "verification_status": None,
+        "verify_ok": None,
+        "verification_detail": None,
+    }
+    response = result.get("response")
+    settings = result.get("settings") or {}
+    generation = settings.get("generation") or {}
+    context_format = generation.get("context_format", "v1")
+    if (
+        not retrieval_only
+        and isinstance(response, str)
+        and response.strip()
+        and isinstance(contexts, list)
+        and contexts
+        and all(isinstance(context, str) and context.strip() for context in contexts)
+        and context_format in {"v1", "doc_block"}
+    ):
+        detail = check_answer({"answer": response}, contexts, context_format)
+        verification = {
+            "verification_status": "검증 통과" if detail["verify_ok"] else "검증 실패",
+            "verify_ok": detail["verify_ok"],
+            "verification_detail": detail,
+        }
+
     return {
         "question_id": item["question_id"],
         "status": "completed",
         "source_recall": source_recall,
+        **verification,
         **key_field_scores,
         "expected_behavior": get_expected_behavior(item),
         "actual_behavior": None
