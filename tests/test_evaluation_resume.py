@@ -1,6 +1,7 @@
 """평가 재개 시 서로 다른 데이터와 설정이 섞이지 않는지 확인합니다."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -163,3 +164,28 @@ def test_resume_fingerprint_changes_when_parsed_database_changes(tmp_path):
     first = run._resume_fingerprint(config, "dataset-hash", None)
     database.write_bytes(b"parsed-v2")
     assert run._resume_fingerprint(config, "dataset-hash", None) != first
+
+
+def test_results_record_code_version_and_index(tmp_path, monkeypatch):
+    config_path, _, _, _ = make_config(tmp_path)
+    store = SimpleNamespace(index_dir=tmp_path / "abc123")
+    monkeypatch.setattr(run, "prepare_index", lambda config: store)
+    monkeypatch.setattr(run, "answer_question", answer)
+    monkeypatch.setattr(run, "get_code_version", lambda: "1234567-dirty")
+
+    run.main(["--config", str(config_path)])
+
+    [output] = (tmp_path / "out" / "runs").glob("*/run_*.jsonl")
+    rows = [json.loads(line) for line in output.read_text("utf-8").splitlines()]
+    assert {(row["index"], row["code_version"]) for row in rows} == {
+        ("abc123", "1234567-dirty")
+    }
+
+
+def test_code_version_is_none_without_git(monkeypatch):
+    def missing(*args, **kwargs):
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(run.subprocess, "run", missing)
+
+    assert run.get_code_version() is None
