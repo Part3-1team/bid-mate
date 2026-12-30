@@ -375,3 +375,16 @@ def test_check_answer_finds_wrong_numbers_and_citations():
     assert wrong["bad_citations"] == [3]
     assert not wrong["verify_ok"]
     assert check_answer({"answer": "10일 [1]"}, [])["unsupported_numbers"] == ["10"]
+
+
+def test_hwp_legacy_parsed_section_source_label():
+    from bid_mate.generation.context import source_label
+
+    hit = {
+        "metadata": {
+            "source": "문서.hwp",
+            "location_type": "section",
+            "location": 3,
+        }
+    }
+    assert source_label(hit) == "문서.hwp, HWP 섹션 3"

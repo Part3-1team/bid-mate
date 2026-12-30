@@ -469,5 +469,5 @@ def test_additional_evaluation_config_excludes_base_documents():
     assert len(additional_documents) == 90
     assert not base_documents & additional_documents
     assert additional["evaluation"]["dataset_path"] == (
-        ROOT / "data/raw/evaluation/evaluation_v2_additional.jsonl"
+        ROOT / "data/raw/evaluation/evaluation_v2_review_final.jsonl"
     )
