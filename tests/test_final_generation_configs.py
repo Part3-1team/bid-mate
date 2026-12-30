@@ -16,12 +16,21 @@ def test_final_configs_keep_generation_settings() -> None:
     assert _load("final_g4")["generation"] == _load("gen_citations")["generation"]
 
 
+def test_final_configs_use_adopted_retrieval() -> None:
+    # 검색 단독 실험에서 채택한 설정과 어긋나지 않게 합니다.
+    adopted = _load("ret_r5_rewrite")["retrieval"]
+    assert adopted["document_match"] == "all"
+    assert adopted["top_k"] == 10
+    for name in ("final_g0", "final_g4"):
+        assert _load(name)["retrieval"] == adopted
+
+
 def test_final_configs_share_data_with_retrieval_baseline() -> None:
     # 문서·청킹·임베딩이 같아야 Retrieval 실험의 인덱스를 함께 씁니다.
     baseline = _load("ret_r0_baseline")
     for name in ("final_g0", "final_g4"):
         config = _load(name)
-        for section in ("data", "chunking", "embedding", "retrieval"):
+        for section in ("data", "chunking", "embedding"):
             assert config[section] == baseline[section]
         for key in ("dataset_path", "strip_markup"):
             assert config["evaluation"][key] == baseline["evaluation"][key]

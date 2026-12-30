@@ -1,0 +1,9 @@
+# R4+R1: 문서 필터(R4)에 하이브리드(R1, 비중 0.5)를 더합니다. 기준은 ret_r4_document_filter.yaml입니다.
+# R1만 켜면 요약형 2문항이 나빠져, 문서를 먼저 고른 뒤에도 하이브리드가 도움이 되는지 확인합니다.
+base: ret_r4_document_filter.yaml
+
+retrieval:
+  mode: hybrid
+  fetch_k: 20
+  dense_weight: 0.5
+  rrf_k: 60
