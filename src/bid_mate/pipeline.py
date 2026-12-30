@@ -13,9 +13,13 @@ from bid_mate.embedding.openai import create_embeddings
 from bid_mate.generation.context import source_label
 from bid_mate.generation.cost import estimate_cost
 from bid_mate.generation.openai import generate_answer, generation_features
-from bid_mate.preprocessing.parse import parse_documents
 from bid_mate.preprocessing.parsed import load_parsed_documents
-from bid_mate.retrieval.index import build_index, get_index_dir, load_index
+from bid_mate.retrieval.index import (
+    build_index,
+    get_index_dir,
+    load_index,
+    search_db_paths,
+)
 from bid_mate.retrieval.rewrite import rewrite_question
 from bid_mate.retrieval.search import retrieve_documents
 from bid_mate.run_records import append_record, create_run_file
@@ -23,8 +27,8 @@ from bid_mate.run_records import append_record, create_run_file
 
 def prepare_index(config: dict[str, Any]) -> FAISS:
     """저장된 인덱스를 불러오고, 없으면 문서를 읽어 새로 만듭니다."""
-    embeddings = create_embeddings(config)
     index_dir = get_index_dir(config)
+    embeddings = create_embeddings(config)
     store = load_index(index_dir, embeddings)
     if store is None:
         chunks = chunk_documents(load_documents(config), config)
@@ -33,11 +37,10 @@ def prepare_index(config: dict[str, Any]) -> FAISS:
 
 
 def load_documents(config: dict[str, Any]) -> list[dict[str, Any]]:
-    """`data.parsed_dbs`가 있으면 파싱 결과 DB를, 없으면 ZIP을 직접 파싱해 읽습니다."""
-    data = config["data"]
-    if data.get("parsed_dbs"):
-        return load_parsed_documents(data["parsed_dbs"], data.get("selected_files"))
-    return parse_documents(config)
+    """검색에 채택된 파싱 결과만 읽는다."""
+    return load_parsed_documents(
+        search_db_paths(config), config["data"].get("selected_files")
+    )
 
 
 def answer_question(
@@ -165,7 +168,7 @@ def _log_run(
         "config_file": config.get("config_file"),
         "selected_files": config["data"].get("selected_files") or [],
         # 어느 파싱 결과로 검색했는지 남깁니다. 없으면 ZIP을 직접 파싱한 실행입니다.
-        "parsed_dbs": [Path(p).name for p in config["data"].get("parsed_dbs") or []],
+        "parsed_dbs": [Path(p).name for p in search_db_paths(config)],
         "settings": {
             name: config[name]
             for name in ("chunking", "embedding", "retrieval", "generation")

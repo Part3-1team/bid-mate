@@ -579,6 +579,7 @@ def parse_pdf(data: bytes, name: str) -> dict:
         raise RuntimeError("Node 실행 파일을 찾을 수 없습니다.")
     engine = Parsing15()
     units, warnings = [], []
+    pages, ocr_events = [], []
     try:
         with pdfium.PdfDocument(data) as doc:
             for i in range(len(doc)):
@@ -589,8 +590,11 @@ def parse_pdf(data: bytes, name: str) -> dict:
                     common = "\n\n".join(x for x in (base, "\n".join(additions)) if x)
                     _, refs = ref15(page)
                     enhanced = repair15(rows, refs, compact15(base))
-                    if compare15(refs, rows, enhanced)["lost"]:
+                    score = compare15(refs, rows, enhanced)
+                    if score["lost"]:
                         enhanced = rows.copy()
+                        score = compare15(refs, rows, enhanced)
+                        score["reverted"] = True
                     candidates = []
                     existing = compact15(common)
                     for j, row in enumerate(enhanced):
@@ -602,6 +606,17 @@ def parse_pdf(data: bytes, name: str) -> dict:
                             if compact15(value) and compact15(value) not in existing:
                                 candidates.append(value)
                     text = "\n\n".join([common, *dict.fromkeys(candidates)])
+                    pages.append(
+                        {
+                            "source": name,
+                            "page": i + 1,
+                            "ocr": additions,
+                            "score": score,
+                            "A": {"text": common, "rows": rows},
+                            "B": {"text": text, "rows": enhanced},
+                        }
+                    )
+                    ocr_events.extend(events)
                     if text.strip():
                         units.append(
                             {"location_type": "page", "location": i, "text": text}
@@ -615,4 +630,29 @@ def parse_pdf(data: bytes, name: str) -> dict:
                     )
     finally:
         engine.close()
-    return {"units": units, "images": [], "warnings": warnings}
+    # 문서 전체에서 기존 일치를 지키고 글자가 있는 행을 추가한 경우만 B 채택
+    gained = sum(p["score"]["char_gain"] for p in pages)
+    lost = sum(p["score"]["lost"] for p in pages)
+    selected = "B" if gained and not lost else "A"
+    if (
+        warnings
+        or not units
+        or not any(p["score"]["a"] or p["score"]["b"] for p in pages)
+    ):
+        selected = None
+    if selected == "A":
+        units = [
+            {"location_type": "page", "location": p["page"] - 1, "text": p["A"]["text"]}
+            for p in pages
+            if p["A"]["text"].strip()
+        ]
+    return {
+        "units": units,
+        "images": [],
+        "warnings": warnings,
+        "pages": pages,
+        "events": ocr_events,
+        "selected": selected,
+        "gained": gained,
+        "lost": lost,
+    }

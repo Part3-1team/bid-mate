@@ -2,6 +2,8 @@
 
 import json
 import re
+import sqlite3
+from contextlib import closing
 
 import pytest
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
@@ -318,12 +320,18 @@ def test_estimate_cost():
 @pytest.mark.parametrize("citations", [False, True])
 def test_records_include_cost_and_enabled_citations(tmp_path, monkeypatch, citations):
     generation = {"model": "gpt-6-luna", "citations": citations}
-    archive = tmp_path / "documents.zip"
-    archive.write_bytes(b"test data")
+    database = tmp_path / "parsed.sqlite"
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("CREATE TABLE documents (filename TEXT, output_json TEXT)")
+        pages = [{"page": 1, "gfm": "사업 금액은 1억원입니다."}]
+        db.execute(
+            "INSERT INTO documents VALUES (?, ?)",
+            ("a.pdf", json.dumps({"pages": pages}, ensure_ascii=False)),
+        )
     config = {
         "config_file": "test.yaml",
         "logging": {"save_results": True},
-        "data": {"zip_path": archive},
+        "data": {"parsed_dbs": [database]},
         "chunking": {},
         "embedding": {},
         "retrieval": {},

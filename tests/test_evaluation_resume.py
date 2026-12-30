@@ -31,12 +31,12 @@ def make_config(tmp_path):
         ),
         encoding="utf-8",
     )
-    archive = tmp_path / "documents.zip"
-    archive.write_bytes(b"version-1")
+    database = tmp_path / "documents.sqlite"
+    database.write_bytes(b"version-1")
     config_path = tmp_path / "eval.yaml"
     settings = {
         "base": str(ROOT / "configs/evaluation.yaml"),
-        "data": {"zip_path": str(archive), "selected_files": ["a.hwp"]},
+        "data": {"parsed_dbs": [str(database)], "selected_files": ["a.hwp"]},
         "evaluation": {
             "dataset_path": str(dataset),
             "output_dir": str(tmp_path / "out"),
@@ -44,7 +44,7 @@ def make_config(tmp_path):
         "logging": {"save_results": True},
     }
     config_path.write_text(json.dumps(settings), encoding="utf-8")
-    return config_path, dataset, archive, settings
+    return config_path, dataset, database, settings
 
 
 def answer(question, store, config, **kwargs):
@@ -60,12 +60,12 @@ def answer(question, store, config, **kwargs):
 
 
 def completed_run(tmp_path, monkeypatch):
-    config_path, dataset, archive, settings = make_config(tmp_path)
+    config_path, dataset, database, settings = make_config(tmp_path)
     monkeypatch.setattr(run, "prepare_index", lambda config: "fake-store")
     monkeypatch.setattr(run, "answer_question", answer)
     run.main(["--config", str(config_path)])
     [output] = (tmp_path / "out" / "runs").glob("*/run_*.jsonl")
-    return config_path, dataset, archive, settings, output
+    return config_path, dataset, database, settings, output
 
 
 def test_resume_reuses_only_matching_completed_rows(tmp_path, monkeypatch):
@@ -110,7 +110,7 @@ def test_resume_reuses_only_matching_completed_rows(tmp_path, monkeypatch):
 def test_resume_rejects_changed_or_missing_identity_before_index(
     tmp_path, monkeypatch, change
 ):
-    config_path, dataset, archive, settings, original = completed_run(
+    config_path, dataset, database, settings, original = completed_run(
         tmp_path, monkeypatch
     )
     rows = [
@@ -119,7 +119,7 @@ def test_resume_rejects_changed_or_missing_identity_before_index(
     if change == "dataset":
         dataset.write_text(dataset.read_text(encoding="utf-8") + "\n", encoding="utf-8")
     elif change == "source":
-        archive.write_bytes(b"version-2")
+        database.write_bytes(b"version-2")
     elif change == "selection":
         settings["data"]["selected_files"] = ["a.hwp", "b.hwp"]
     elif change == "chunk":
