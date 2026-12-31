@@ -1,0 +1,7 @@
+# 시나리오 A의 G4 구성: local_a.yaml에 새 프롬프트(v2)와 인용 목록을 더합니다.
+# 비교 대상 B는 final_g4.yaml로 돌린 API 결과입니다. 인덱스는 local_a.yaml과 같습니다.
+base: local_a.yaml
+
+generation:
+  prompt: v2
+  citations: true
