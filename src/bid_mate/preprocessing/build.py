@@ -33,7 +33,9 @@ def build_document(path: Path, db_path: Path) -> str:
     name = unicodedata.normalize("NFC", path.name)
     try:
         parsed = parse_document(data, name)
-    except (Exception, SystemExit) as error:  # noqa: BLE001 - 문서 단위 실패 기록
+    except KeyboardInterrupt:
+        raise
+    except BaseException as error:  # noqa: BLE001 - rhwp 패닉도 문서 단위로 기록
         if path.suffix.lower() == ".pdf" and db_path.name == "parsed_pdf_4.sqlite":
             print(f"{name} 파싱 실패 · 이전 검색본 유지: {error}")
             return "failed"
@@ -42,7 +44,13 @@ def build_document(path: Path, db_path: Path) -> str:
             "images": [],
             "warnings": [f"{type(error).__name__}: {error}"],
         }
-    store_result(db_path, data, name, parsed)
+    try:
+        store_result(db_path, data, name, parsed)
+    except KeyboardInterrupt:
+        raise
+    except BaseException as error:  # noqa: BLE001 - 저장 실패가 다음 문서에 영향을 주지 않게 한다.
+        print(f"{name} 저장 실패: {type(error).__name__}: {error}")
+        return "failed"
     return parsed["save_status"] if parsed["units"] else "failed"
 
 
@@ -104,7 +112,9 @@ def process_zip(path: Path):
                 raw = archive.read(item)
                 result = parse_document(raw, name)
                 store_result(database_for(name), raw, name, result)
-            except Exception as exc:  # noqa: BLE001 - 문서 단위 오류를 표시하고 다음 문서를 처리
+            except KeyboardInterrupt:
+                raise
+            except BaseException as exc:  # noqa: BLE001 - rhwp 패닉도 해당 문서만 보류
                 yield name, f"보류: {exc}"
             else:
                 yield name, result["save_status"]

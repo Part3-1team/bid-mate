@@ -120,11 +120,11 @@ def save_version(db_path: Path, info: dict, parsed: dict) -> str:
     source = info["source_sha256"]
     name = info["document_id"]
     pages = parsed.get("pages", [])
-    decision = parsed.get("selected", "HWP" if info["status"] == "success" else None)
+    decision = parsed.get("selected") if pages else "HWP"
     if (
         info["status"] == "failed"
         or not parsed["units"]
-        or any("OCR 오류" in w for w in parsed["warnings"])
+        or (pages and any("OCR 오류" in w for w in parsed["warnings"]))
     ):
         decision = None
     images = sorted((img["name"], img["sha256"]) for img in parsed["images"])
@@ -140,20 +140,29 @@ def save_version(db_path: Path, info: dict, parsed: dict) -> str:
             raise ValueError("PDF 전용 DB에는 페이지 결과가 필요합니다.")
         if not columns and db_path.name == "parsed_pdf_4.sqlite":
             raise FileNotFoundError("기존 PDF 공유 DB를 먼저 준비하세요.")
-        if not pdf_db:
-            db.executescript(SCHEMA)
-        db.executescript(VERSION_SCHEMA)
-        db.execute("BEGIN IMMEDIATE")
-        if db.execute(
-            "SELECT 1 FROM parsing_versions WHERE result_id=?", (result_id,)
-        ).fetchone():
+        has_versions = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='parsing_versions'"
+        ).fetchone()
+
+        def is_duplicate() -> bool:
+            return (
+                db.execute(
+                    "SELECT 1 FROM parsing_versions WHERE source_hash=? AND result_hash=?",
+                    (source, digest),
+                ).fetchone()
+                is not None
+            )
+
+        if has_versions and is_duplicate():
             return "중복"
 
         column = "filename" if pdf_db else "document_id"
-        existing = db.execute(
-            f"SELECT {column}, source_sha256 FROM documents WHERE source_sha256=? OR {column}=?",
-            (source, name),
-        ).fetchall()
+        existing = []
+        if columns:
+            existing = db.execute(
+                f"SELECT {column}, source_sha256 FROM documents WHERE source_sha256=? OR {column}=?",
+                (source, name),
+            ).fetchall()
         if any(sha != source for _, sha in existing):
             raise ValueError("같은 이름의 다른 원본입니다. 파일명을 구분하세요.")
         if not pages:
@@ -173,8 +182,26 @@ def save_version(db_path: Path, info: dict, parsed: dict) -> str:
                 if previous == units and assets == images:
                     return "중복"
 
-        # 비교 근거가 없는 변경본은 기존 검색본을 대체하지 않는다.
-        active = decision is not None and (not existing or decision == "B")
+        # 중복 검사가 끝난 뒤에만 스키마와 쓰기 트랜잭션을 준비한다.
+        if not columns:
+            db.executescript(SCHEMA)
+        if not has_versions:
+            db.executescript(VERSION_SCHEMA)
+        db.execute("BEGIN IMMEDIATE")
+        # 쓰기 잠금을 기다리는 동안 다른 작업자가 저장한 결과도 확인한다.
+        if is_duplicate():
+            return "중복"
+
+        # 실패 기록은 이름 충돌 검사에는 쓰되, 보호할 검색본으로 세지 않는다.
+        has_prior = bool(existing)
+        if existing and not pdf_db:
+            has_prior = bool(
+                db.execute(
+                    "SELECT 1 FROM documents WHERE source_sha256=? AND status != 'failed' LIMIT 1",
+                    (source,),
+                ).fetchone()
+            )
+        active = decision is not None and (not has_prior or decision == "B")
         current = db.execute(
             "SELECT original_name, details FROM parsing_versions WHERE source_hash=? AND active=1",
             (source,),

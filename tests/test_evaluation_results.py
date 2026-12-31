@@ -198,7 +198,9 @@ def test_plot_subset_summary_draws_each_group_in_report_order(dataset, monkeypat
     visualization.plot_subset_summary(frame)
 
     ax = plt.gca()
-    labels = [text.get_text() for text in ax.get_legend().get_texts()]
+    legend = ax.get_legend()
+    assert legend is not None
+    labels = [text.get_text() for text in legend.get_texts()]
     assert labels == ["v1 (1문항)", "v2_added (1문항)", "전체 (2문항)"]
     metrics = [text.get_text() for text in ax.get_yticklabels()]
     row = metrics.index("source_recall")
