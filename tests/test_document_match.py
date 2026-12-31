@@ -107,6 +107,81 @@ def test_other_questions_search_all_documents(store, question, options):
     assert _documents(store, question, **options) == _documents(store, question)
 
 
+@pytest.mark.parametrize(
+    ("question", "document_ids", "expected"),
+    [
+        (f"「{PARKING}」 문서에서 하자보수 기간은?", [PARKING], "하자보수 기간은?"),
+        ("나래의료원의 「진료기록 보관시스템」 예산 금액은?", [CLINIC], "예산 금액은?"),
+        ("도서관 좌석예약시스템 구축 용역의 예산 금액은?", [LIBRARY], "예산 금액은?"),
+        # 내용을 묻는 말은 사업명에 있는 단어라도 남깁니다.
+        (
+            "「도서관 좌석예약시스템 구축」에서 좌석예약시스템 점검 주기는?",
+            [LIBRARY],
+            "좌석예약시스템 점검 주기는?",
+        ),
+        (
+            "「도서관 좌석예약시스템 구축」과 「진료기록 보관시스템 기능개선」의 기간 비교",
+            [LIBRARY, CLINIC],
+            "기간 비교",
+        ),
+        # 다른 따옴표와 고르지 않은 문서의 이름은 그대로 둡니다.
+        ("나래의료원 ‘제출 서류’ 목록은?", [CLINIC], "‘제출 서류’ 목록은?"),
+        ("나래의료원 사업의 참가 자격은?", [LIBRARY], "나래의료원 사업의 참가 자격은?"),
+        # 이름만 적은 질문은 빼면 남는 말이 없어 그대로 씁니다.
+        (
+            "도서관 좌석예약시스템 구축 용역",
+            [LIBRARY],
+            "도서관 좌석예약시스템 구축 용역",
+        ),
+    ],
+)
+def test_drop_names_keeps_what_is_asked(matcher, question, document_ids, expected):
+    assert matcher.drop_names(question, document_ids) == expected
+
+
+def test_document_name_changes_only_matched_search(store, monkeypatch):
+    queries = []
+    embed = store._embed_query
+    monkeypatch.setattr(
+        store, "_embed_query", lambda text: queries.append(text) or embed(text)
+    )
+    question = f"「{LIBRARY}」 문서에서 예산 조건은?"
+    options = {"document_match": "all", "document_name": "drop"}
+
+    assert set(_documents(store, question, **options)) == {LIBRARY}
+    _documents(store, question, document_match="all")
+    _documents(store, "입찰 참가 자격을 알려줘", **options)
+
+    assert queries == ["예산 조건은?", question, "입찰 참가 자격을 알려줘"]
+
+    # both는 두 질문으로 찾아 합칩니다. 뺄 이름이 없으면 한 번만 검색합니다.
+    queries.clear()
+    assert set(_documents(store, question, document_match="all", document_name="both"))
+    assert queries == [question, "예산 조건은?"]
+
+
+def test_both_names_takes_top_chunks_of_each_search(store, monkeypatch):
+    question = f"「{LIBRARY}」 문서에서 예산 조건은?"
+    found = {
+        question: ["a", "b", "c"],
+        "예산 조건은?": ["d", "b", "e"],
+    }
+    monkeypatch.setattr(
+        search,
+        "_search_in_documents",
+        lambda query, *args: [
+            (Document(page_content=name, metadata={"chunk_id": name}), 0.0)
+            for name in found[query]
+        ],
+    )
+    options = search.get_retrieval_options(
+        {"retrieval": {"top_k": 3, "document_match": "all", "document_name": "both"}}
+    )
+    chunks = [d.page_content for d, _ in search._search(question, store, options)]
+    assert chunks[0] == "b"  # 두 검색에 모두 나온 청크가 먼저입니다.
+    assert set(chunks) == {"a", "b", "d"}
+
+
 def test_all_uses_both(store):
     assert set(_documents(store, ONE, document_match="all")) == {LIBRARY}
     assert set(_documents(store, TWO, document_match="all")) == {LIBRARY, CLINIC}
@@ -129,8 +204,10 @@ def test_experiment_configs(name, expected):
     [
         {"document_match": "yes"},
         {"document_match": "single", "diversity": "per_doc_search"},
+        {"document_match": "all", "document_name": "yes"},
+        {"document_name": "both"},
     ],
 )
 def test_invalid_options(retrieval):
-    with pytest.raises(ValueError, match="document_match"):
+    with pytest.raises(ValueError, match="document_match|document_name"):
         search.get_retrieval_options({"retrieval": {"top_k": 5, **retrieval}})

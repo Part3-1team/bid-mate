@@ -1,0 +1,6 @@
+# R7-b 두 질문 섞기: 사업명을 둔 질문과 뺀 질문으로 각각 검색해 순위로 합칩니다(RRF). 청크 수는 10개 그대로입니다.
+# 기준은 채택 설정인 ret_r5_rewrite.yaml(R4+R3+R2+R5)입니다. 질문마다 임베딩을 한 번 더 합니다.
+base: ret_r5_rewrite.yaml
+
+retrieval:
+  document_name: both

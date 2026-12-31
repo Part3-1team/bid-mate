@@ -29,6 +29,11 @@ LEGAL_FORM = re.compile(
     r"\((?:재|사|주|용역)\)|재단법인|사단법인|주식회사|입찰공고", re.IGNORECASE
 )
 NOT_NAME = re.compile(r"[^0-9a-z가-힣]")
+# 질문에서 이름을 뺄 때 함께 빼는 말입니다. 예: 「사업명」 문서에서, 사업명의
+QUOTED = re.compile(r"[「『\"“']([^」』\"”']+)[」』\"”']")
+PARTICLE = r"(?:에서는|에서|에는|에|으로|로|의|은|는|이|가|을|를|과|와|및)"
+AFTER_NAME = re.compile(rf"^(?:\s*문서)?{PARTICLE}?(?=\s|,|$)")
+WORD_PARTICLE = re.compile(rf"{PARTICLE}$")
 
 
 @dataclass(frozen=True)
@@ -75,6 +80,68 @@ class DocumentMatcher:
             name for name in self.names if name.organization in organizations - covered
         ]
         return [name.document_id for name in found]
+
+    def drop_names(self, question: str, document_ids: list[str]) -> str:
+        """질문에서 찾은 문서의 기관명·사업명을 뺍니다. 남는 말이 거의 없으면 그대로 둡니다.
+
+        문서를 이미 골랐으므로 이름은 더 필요 없고, 남겨 두면 표지나 서약서처럼 이름만 적힌
+        청크가 위로 올라옵니다. 이름은 따옴표로 묶인 부분을 먼저 찾고, 없으면 이름과 이어서
+        겹치는 단어들을 찾습니다.
+        """
+        text = question
+        for name in self.names:
+            if name.document_id in document_ids:
+                text = self._drop_name(text, name)
+        text = " ".join(text.split()).strip(" ,")
+        return text if len(_normalize(text)) >= MIN_NAME_LENGTH else question
+
+    def _drop_name(self, text: str, name: DocumentName) -> str:
+        spans = [
+            match.span()
+            for match in QUOTED.finditer(text)
+            if self._coverage(name.title, _normalize(match[1]))
+            >= TITLE_WITH_ORGANIZATION
+        ]
+        if not spans:
+            spans = self._find_title_words(text, name)
+        for start, end in reversed(spans):
+            text = f"{text[:start]} {AFTER_NAME.sub('', text[end:])}"
+
+        words = text.split()
+        if len(name.organization) >= MIN_NAME_LENGTH:
+            words = [
+                word
+                for word in words
+                if WORD_PARTICLE.sub("", _normalize(word)) != name.organization
+            ]
+        return " ".join(words)
+
+    def _find_title_words(self, text: str, name: DocumentName) -> list[tuple[int, int]]:
+        """따옴표 없이 적은 사업명의 위치입니다. 사업명의 절반 이상과 맞는 구간 하나만 봅니다.
+
+        내용을 묻는 말까지 빼지 않도록, 이름에 있는 단어가 이어진 구간만 고릅니다.
+        """
+        full_name = _normalize(EXTENSION.sub("", name.document_id))
+        runs: list[list[re.Match[str]]] = [[]]
+        for word in re.finditer(r"\S+", text):
+            letters = _normalize(word[0])
+            if letters and (
+                letters in full_name or WORD_PARTICLE.sub("", letters) in full_name
+            ):
+                runs[-1].append(word)
+            elif runs[-1]:
+                runs.append([])
+        scored = [
+            (self._coverage(name.title, _normalize(" ".join(w[0] for w in run))), run)
+            for run in runs
+            if run
+        ]
+        if not scored:
+            return []
+        coverage, run = max(scored, key=lambda item: item[0])
+        if coverage < TITLE_WITH_ORGANIZATION:
+            return []
+        return [(run[0].start(), run[-1].end())]
 
     def _find_organizations(self, text: str) -> set[str]:
         named = {
