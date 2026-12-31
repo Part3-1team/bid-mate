@@ -1,7 +1,36 @@
+from pathlib import Path
+
 import gradio as gr
 from loguru import logger
 
-logger.add("docs/gradio_demo.md", encoding="utf-8")
+from bid_mate.config import load_config
+from bid_mate.embedding.openai import create_embeddings
+from bid_mate.pipeline import answer_question
+from bid_mate.retrieval.index import load_index
+
+config = load_config()
+embeddings = create_embeddings(config)
+print("설정된 임베딩 모델:", config["embedding"]["model"])
+
+logger.add("docs/gradio_demo.log", encoding="utf-8")
+
+
+index_root = Path("data/index")
+index_folders = [path for path in index_root.iterdir() if path.is_dir()]
+
+print("인덱스 폴더 개수:", len(index_folders))
+
+if len(index_folders) == 1:
+    index_dir = index_folders[0]
+    store = load_index(
+        index_dir, embeddings
+    )  # 출력 store: 검색에 사용할 FAISS 저장소 객체
+    print("인덱스 불러오기 성공:", store is not None)  # 터미널 확인용 코드
+
+    print("선택된 인덱스 폴더:", index_dir.name)
+    print("index.faiss 있음:", (index_dir / "index.faiss").is_file())
+    print("index.pkl 있음:", (index_dir / "index.pkl").is_file())
+    print("meta.json 있음:", (index_dir / "meta.json").is_file())
 
 
 # 가짜 답변 만들기 (문서명, 페이지, 검색 근거 포함)
@@ -18,14 +47,43 @@ def make_fake_answer(question):
     return f"{answer}\n\n{source}"
 
 
-# 채팅 기록 저장하는 함수 loguru 사용해서 기록 저장
+# 채팅 기록 저장하는 함수 loguru 사용해서 기록 저장 / 잠깐 막아놈
 def reply(question, history):
     if not question.strip():
         logger.warning("빈 질문이 입력되었습니다.")
-    else:
-        logger.info("질문 수신: {}", question)
+        gr.Warning("질문을 입력해 주세요.")
+        return "", history
 
-    answer = make_fake_answer(question)
+    logger.info("질문을 수신했습니다.")
+
+    result = answer_question(question, store, config, include_details=True)
+
+    answer = result["answer"]
+    sources = result["sources"]
+
+    if sources:
+        answer += "\n\n검색된 문서 위치:\n" + "\n".join(sources)
+
+    # 청크 본문을 표시하는 코드
+    hits = result["retrieved_hits"]
+
+    if hits:
+        answer += "\n\n검색된 청크 본문:\n"
+
+        for number, hit in enumerate(hits, start=1):
+            metadata = hit["metadata"]
+            source = metadata.get("source", "문서명 확인 필요")
+            page = metadata.get("page")
+
+            if isinstance(page, int) and source.lower().endswith(".hwp"):
+                location = f"HWP 변환 PDF 기준 {page + 1}쪽"
+            elif isinstance(page, int) and source.lower().endswith(".pdf"):
+                location = f"PDF 뷰어 {page + 1}쪽"
+            else:
+                location = "페이지 확인 필요"
+
+            answer += f"\n[{number}] 문서명: {source} | {location}\n{hit['text']}\n"
+
     history = history + [
         {"role": "user", "content": question},
         {"role": "assistant", "content": answer},
@@ -53,11 +111,18 @@ def clear_chat():
 
 
 with gr.Blocks() as demo:
-    gr.Markdown("# RFP 챗봇 연습")  # 화면 만들기
-    question = gr.Textbox(label="질문")  # 질문 입력창 만들기
+    gr.Markdown("# Joeun bid-mate")  # 화면 만들기
+    question = gr.Textbox(
+        label="질문", submit_btn=True
+    )  # 질문 입력창 만들기 + 기본 전송 버튼
     send_btn = gr.Button("전송")  # 전송 버튼 만들기
     clear_btn = gr.Button("대화 초기화")  # 대화 초기화 기능 버튼 추가
     chatbot = gr.Chatbot(label="대화 내용")  # 채팅 기록을 보여주는 칸 추가
+    question.submit(
+        fn=reply,
+        inputs=[question, chatbot],
+        outputs=[question, chatbot],
+    )  # 엔터(Enter)를 눌렀을 때 실행
     send_btn.click(
         fn=reply, inputs=[question, chatbot], outputs=[question, chatbot]
     )  # 전송버튼을 누르면 reply가 실행되도록 연결

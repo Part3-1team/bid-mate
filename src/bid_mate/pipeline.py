@@ -59,6 +59,9 @@ def answer_question(
     if include_details:
         result["contexts"] = [hit["text"] for hit in hits]
         result["ranked_sources"] = [hit["document_id"] for hit in hits]
+
+        result["retrieved_hits"] = hits
+
         result["latency"] = time.perf_counter() - started
     if save_results and record:
         _log_run(question, hits, result, config, run_path or create_run_file())
