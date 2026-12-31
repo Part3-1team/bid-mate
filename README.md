@@ -139,7 +139,7 @@ from bid_mate.evaluation.run import load_evaluation_config
 config = load_evaluation_config(ROOT / "configs/experiments/v2_parsed.yaml")
 ```
 
-`parsed_dbs`를 지정하지 않으면 지금처럼 ZIP을 직접 파싱합니다. HWP DB의 깨진 파일명(cp437)은 읽을 때 원래 이름으로 복원하고, HWP 출처는 구역 단위(`HWP 1번째 구역`)로 표시합니다.
+`parsed_dbs`를 지정하지 않으면 기본 HWP·PDF 파싱 DB를 읽습니다. HWP DB의 깨진 파일명(cp437)은 읽을 때 원래 이름으로 복원하고, HWP 출처는 구역 단위(`HWP 1번째 구역`)로 표시합니다.
 
 ### 검색 설정 (V3 Retrieval 실험)
 
