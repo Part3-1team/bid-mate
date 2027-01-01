@@ -53,24 +53,32 @@ uv run python --version
 ## B. 데이터 준비
 
 ```sh
-mkdir -p data/raw
+mkdir -p data/processed/parsing
 ```
+
+팀 드라이브 `parsing_data_1228` 폴더에서 파싱 결과 DB 2개를 받아 넣습니다. **둘 중 하나라도 없으면 실행이 중단됩니다.**
 
 | 준비물 | 위치 | 비고 |
 | --- | --- | --- |
-| 원본 ZIP | `data/raw/files.zip` | 받은 ZIP의 이름을 `files.zip`으로 바꿉니다. 다른 이름이면 읽지 못합니다. |
-| 대상 문서 | `configs/baseline.yaml`의 `data.selected_files` | ZIP 안의 파일명을 적습니다. `[]`이면 ZIP 안의 HWP·PDF 전체를 읽으며 시간과 비용이 늘어납니다. |
+| HWP 파싱 결과 (96개) | `data/processed/parsing/parsed_hwp_96_v2.sqlite` | 파일명을 바꾸지 않습니다. |
+| PDF 파싱 결과 (4개) | `data/processed/parsing/parsed_pdf_4.sqlite` | 파일명을 바꾸지 않습니다. |
+| 대상 문서 | `configs/baseline.yaml`의 `data.selected_files` | DB에 있는 파일명을 적습니다. `[]`이면 문서 100개를 모두 읽으며 시간과 비용이 늘어납니다. |
 | 평가셋 | [평가 실행 안내](evaluation_guide.md) 참고 | 베이스라인 실행에는 필요 없습니다. |
+| 원본 ZIP (선택) | `data/raw/files.zip` | 문서를 새로 파싱하거나 원본을 확인하는 노트북에서만 씁니다. |
 
 `data/`는 Git에 올라가지 않습니다.
 
-ZIP 위치만 확인하려면 아래 명령을 실행합니다. 예상 결과는 파일 경로 한 줄입니다. 찾을 수 없다는 메시지가 나오면 파일 위치와 이름을 확인합니다.
+받은 파일이 맞는지 아래 명령으로 확인합니다(macOS 기준, Linux는 `sha256sum`).
 
 ```sh
-ls data/raw/files.zip
+shasum -a 256 data/processed/parsing/*.sqlite
 ```
 
-예를 들어 `configs/baseline.yaml`의 아래 값을 바꾸면 청크 크기와 겹침이 달라집니다. 실제 문서 목록은 ZIP에 있는 이름을 사용합니다.
+출력이 `f40086f5c6ca…`(HWP), `a1ae96e93063…`(PDF)로 시작하면 팀과 같은 파일입니다. 전체 값은 `configs/experiments/v2_parsed.yaml`의 주석에 있습니다.
+
+PDF를 새로 파싱하려면 Node를 설치하고 저장소 루트에서 `npm ci`를 실행해야 합니다. 공유된 DB를 쓰면 필요 없습니다.
+
+예를 들어 `configs/baseline.yaml`의 아래 값을 바꾸면 청크 크기와 겹침이 달라집니다. 실제 문서 목록은 파싱 결과 DB에 있는 이름을 사용합니다.
 
 ```yaml
 chunking:
@@ -90,7 +98,7 @@ uv run python app/cli.py
 ```
 
 1. 시작하면 `인덱스를 준비하는 중입니다...`가 출력됩니다.
-   - **첫 실행:** 대상 문서를 파싱·청킹하고 임베딩해 `data/index/<12자리>/`에 인덱스를 저장합니다. 임베딩 API 비용이 듭니다.
+   - **첫 실행:** 파싱 결과를 읽어 청킹하고 임베딩해 `data/index/<12자리>/`에 인덱스를 저장합니다. 임베딩 API 비용이 듭니다.
    - **다음 실행:** 같은 조건의 인덱스가 있으면 다시 만들지 않고 불러옵니다.
 2. `질문을 입력하세요. 끝내려면 exit`가 나오면 `>` 뒤에 질문을 입력합니다.
    - 질문은 하나씩 처리하며 이전 대화를 기억하지 않습니다. 기관명이나 사업명을 함께 적습니다.
@@ -103,11 +111,12 @@ uv run python app/cli.py
 
 | 바뀐 것 | 인덱스 |
 | --- | --- |
-| `data/raw/files.zip` 파일 내용 | 새로 만듦 |
+| 파싱 결과 DB 2개의 파일 내용 | 새로 만듦 |
 | `data.selected_files` | 새로 만듦 |
-| `chunking.chunk_size`, `chunking.chunk_overlap` | 새로 만듦 |
+| `chunking`의 모든 값 | 새로 만듦 |
 | `embedding.provider`, `embedding.model` | 새로 만듦 |
-| `src/bid_mate/preprocessing/parse.py`, `src/bid_mate/chunking/split.py` 코드 | 새로 만듦 |
+| `src/bid_mate/preprocessing/parsed.py`, `src/bid_mate/chunking/split.py` 코드 (표 변환·제목 기준 청킹을 켜면 그 코드도 포함) | 새로 만듦 |
+| `data/raw/files.zip` 파일 내용 | 기존 인덱스 사용 |
 | `retrieval.top_k` | 기존 인덱스 사용 |
 | `generation.model` | 기존 인덱스 사용 |
 
@@ -139,10 +148,9 @@ CLI는 시작할 때 오류가 나면 `시작할 수 없습니다: <원인>`을 
 
 | 출력 | 원인 | 해결 |
 | --- | --- | --- |
-| `No such file or directory: '.../data/raw/files.zip'` | ZIP 위치나 이름이 다름 | `data/raw/files.zip`인지 확인 |
-| `ZIP에서 찾지 못한 파일: ...` | `selected_files`의 파일명이 ZIP 안 파일명과 다름 | ZIP 안 파일명을 그대로 복사해 적기 |
-| `ZIP 안에 같은 파일명이 있습니다` | ZIP 안에 같은 이름의 문서가 둘 이상 | ZIP 구성 확인 |
-| `문서에서 텍스트를 추출하지 못했습니다` / `인덱스를 만들 청크가 없습니다` | 대상 문서에서 글자를 읽지 못함 | 다른 문서로 바꾸거나 파싱 담당에게 공유 |
+| `현재 파싱된 문서가 없습니다` / `누락된 DB: ...` | 파싱 결과 DB가 없거나 이름이 다름 | [B. 데이터 준비](#b-데이터-준비)의 위치와 파일명 확인 |
+| `파싱 결과 DB에서 찾지 못한 파일: ...` | `selected_files`의 파일명이 DB의 파일명과 다름 | 확장자까지 정확한 파일명으로 수정 |
+| `파싱 결과 DB에서 읽은 본문이 없습니다` / `인덱스를 만들 청크가 없습니다` | 대상 문서에서 글자를 읽지 못함 | 다른 문서로 바꾸거나 파싱 담당에게 공유 |
 | `Missing credentials ... OPENAI_API_KEY` | API 키가 없음 | `.env`의 `OPENAI_API_KEY` 확인 |
 | `chunk_overlap은 0 이상, chunk_size 미만이어야 합니다` / `retrieval.top_k는 1 이상의 정수여야 합니다` | 설정값 오류 | `configs/baseline.yaml` 값 수정 |
 | 인덱스를 불러오다 오류 (이전 실행이 중간에 끊긴 경우 등) | 인덱스 파일 손상 | 해당 `data/index/<12자리>/` 폴더를 지우고 다시 실행 (다시 만들며 비용 발생) |
