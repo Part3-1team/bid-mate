@@ -20,7 +20,11 @@ index_folders = [path for path in index_root.iterdir() if path.is_dir()]
 
 print("인덱스 폴더 개수:", len(index_folders))
 
-if len(index_folders) == 1:
+if len(index_folders) != 1:
+    raise ValueError(
+        "data/index 안에 사용할 인덱스 폴더를 정확히 1개만 두어야 합니다. "
+        f"현재 폴더 개수: {len(index_folders)}"
+    )
     index_dir = index_folders[0]
     store = load_index(
         index_dir, embeddings

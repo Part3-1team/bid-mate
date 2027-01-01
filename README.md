@@ -96,6 +96,20 @@ uv run python app/cli.py
 
 `exit`를 입력하면 종료합니다. 자세한 절차와 오류 대응은 [베이스라인 사용 가이드](docs/baseline_guide.md)를 봅니다.
 
+## Gradio 챗봇 UI 실행
+
+기존 FAISS 인덱스를 이용해 브라우저에서 RFP 문서에 대한 질문과 답변을 확인합니다.
+답변과 함께 검색된 문서 위치 및 청크별 검색 근거를 볼 수 있습니다.
+
+실행 전 `data/index/`에 사용할 인덱스 폴더를 **정확히 하나만** 준비해 주세요.
+
+```bash
+uv run python app/gradio_demo.py
+```
+
+실행에 필요한 설정과 인덱스 준비 방법은
+[Gradio RAG 챗봇 실행 가이드](docs/gradio_guide.md)를 참고하세요.
+
 ## 평가 실행
 
 `configs/evaluation.yaml`은 `configs/baseline.yaml`을 상속하므로 RAG 설정이 같고, 대상 문서만 평가 문항의 근거 문서로 다릅니다.
