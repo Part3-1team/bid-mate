@@ -13,6 +13,8 @@ from bid_mate.embedding.openai import create_embeddings
 from bid_mate.generation.context import source_label
 from bid_mate.generation.cost import estimate_cost
 from bid_mate.generation.openai import generate_answer, generation_features
+from bid_mate.generation.previous import answer_from_previous
+from bid_mate.generation.small_talk import DEFAULT_REPLY, small_talk_reply
 from bid_mate.preprocessing.parsed import load_parsed_documents
 from bid_mate.retrieval.index import (
     build_index,
@@ -21,6 +23,7 @@ from bid_mate.retrieval.index import (
     search_db_paths,
 )
 from bid_mate.retrieval.rewrite import rewrite_question
+from bid_mate.retrieval.route import route_question
 from bid_mate.retrieval.search import retrieve_documents
 from bid_mate.run_records import append_record, create_run_file
 
@@ -59,6 +62,9 @@ def answer_question(
     평가 시에는 검색 순서와 실제 참고 청크, 전체 응답 시간을 함께 반환합니다.
     `hits`를 넘기면 검색하지 않고 그 목록을 근거로 답합니다(빈 목록도 그대로 씁니다).
     이때 `store`는 쓰지 않으므로 None이어도 됩니다.
+
+    `retrieval.query_route: llm`이면 검색이 필요한지 먼저 판단하고 결과를 `route`에
+    남깁니다. `route`의 `action`이 `chat`이면 다음 질문의 `history`로 넘기지 않습니다.
     """
     save_results = should_save_results(config)
     started = time.perf_counter()
@@ -75,19 +81,32 @@ def answer_question(
                 f"이전 답변: {previous_answer}\n"
                 f"후속 질문: {question}"
             )
+    route = None
+    if hits is None and config.get("retrieval", {}).get("query_route") == "llm":
+        route = route_question(question, history, store, config)
+    action = route["action"] if route else "search"
     rewrite = None
-    if hits is None:
+    if action != "search":
+        hits = []
+    elif hits is None:
         rewrite = rewrite_follow_up(question, history, config)
         search_query = (
             rewrite["query"] if rewrite else build_search_query(question, history)
         )
         hits = retrieve_documents(search_query, store, config)["hits"]
-    if generation_history is None:
+    if action == "chat":
+        answer = small_talk_reply(question) or DEFAULT_REPLY
+        result = {"answer": answer, "sources": [], "usage": {}, "seconds": 0.0}
+    elif action == "previous":
+        result = answer_from_previous(question, history[1], config["generation"])
+    elif generation_history is None:
         result = generate_answer(generation_question, hits, config)
     else:
         result = generate_answer(
             generation_question, hits, config, history=generation_history
         )
+    if route:
+        result["route"] = route
     if rewrite:
         result["rewrite"] = rewrite
     if include_details:
@@ -181,6 +200,8 @@ def _log_run(
         "usage": result["usage"],
         "cost_usd": estimate_cost(result["usage"], config["generation"]),
     }
+    if "route" in result:
+        record["route"] = result["route"]
     if "rewrite" in result:
         record["rewrite"] = result["rewrite"]
     if "citations" in result:
