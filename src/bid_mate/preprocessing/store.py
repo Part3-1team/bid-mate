@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from bid_mate.config import ROOT
+from bid_mate.config import ROOT, display_path
 
 DEFAULT_DB = ROOT / "data" / "processed" / "parsing" / "parsed.sqlite"
 
@@ -288,7 +288,7 @@ def save_version(db_path: Path, info: dict, parsed: dict) -> str:
 def load_documents(db_path: Path = DEFAULT_DB) -> list[dict[str, Any]]:
     """청킹에 바로 넣을 수 있는 document_id, text, metadata 목록을 반환합니다."""
     if not db_path.is_file():
-        raise FileNotFoundError(f"파싱 결과가 없습니다: {db_path}")
+        raise FileNotFoundError(f"파싱 결과가 없습니다: {display_path(db_path)}")
     from bid_mate.preprocessing.parsed import _read_db
 
     return _read_db(db_path)

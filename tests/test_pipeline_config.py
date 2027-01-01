@@ -10,7 +10,7 @@ import yaml
 from langchain_core.embeddings import DeterministicFakeEmbedding
 
 from bid_mate import pipeline
-from bid_mate.config import ROOT, load_config
+from bid_mate.config import ROOT, display_path, load_config
 from bid_mate.evaluation import run as evaluation_run
 from bid_mate.preprocessing.store import save_document
 from bid_mate.retrieval import index as index_module
@@ -71,6 +71,13 @@ def test_base_merges_sections_and_replaces_lists(tmp_path):
     assert config["data"]["zip_path"] == ROOT / "a.zip"
     assert config["retrieval"] == {"top_k": 3}
     assert config["chunking"] == {"chunk_size": 500, "chunk_overlap": 100}
+
+
+def test_display_path_hides_absolute_location(tmp_path):
+    assert display_path(ROOT / "outputs" / "runs" / "a.jsonl") == "outputs/runs/a.jsonl"
+    # 저장소 밖의 파일은 사용자 이름이 드러나지 않게 이름만 남깁니다.
+    assert display_path(tmp_path / "outside.jsonl") == "outside.jsonl"
+    assert display_path("data/raw/files.zip") == "data/raw/files.zip"
 
 
 def test_circular_base_is_rejected(tmp_path):

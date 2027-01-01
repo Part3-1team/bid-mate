@@ -2,7 +2,7 @@
 
 from openai import OpenAIError
 
-from bid_mate.config import load_config, should_save_results
+from bid_mate.config import display_path, load_config, should_save_results
 from bid_mate.pipeline import answer_question, prepare_index
 from bid_mate.run_records import create_run_file
 
@@ -32,7 +32,7 @@ def main() -> None:
             if should_save_results(config):
                 if run_path is None:
                     run_path = create_run_file()
-                    print(f"실행 기록: {run_path}")
+                    print(f"실행 기록: {display_path(run_path)}")
                 result = answer_question(question, store, config, run_path=run_path)
             else:
                 result = answer_question(question, store, config)

@@ -240,9 +240,6 @@ wandb/
 chroma_db/
 *.faiss
 
-# Run logs and evaluation results (local only; add official results with git add -f)
-outputs/*.jsonl
-outputs/runs/
-# Large intermediate output (backup: team Drive 입찰메이트_팀문서함/outputs/01_data/)
-outputs/pdf_page_stats.csv
-outputs/*.csv
+# Run logs and results (local only; may contain RFP text and evaluation answers)
+outputs/*
+!outputs/.gitkeep

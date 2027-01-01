@@ -63,7 +63,7 @@ def load_config(path: Path = DEFAULT_CONFIG) -> dict[str, Any]:
             raise ValueError("data.parsed_dbs는 파일 경로 목록이어야 합니다.")
         config["data"]["parsed_dbs"] = [_resolve(item) for item in parsed_dbs]
     # 실행 기록에 남기려고 실제로 읽은 설정 파일을 적어 둡니다.
-    config["config_file"] = _display(path)
+    config["config_file"] = display_path(path)
     return config
 
 
@@ -72,17 +72,25 @@ def _resolve(path: str | Path) -> Path:
     return path if path.is_absolute() else ROOT / path
 
 
-def _display(path: Path) -> str:
+def display_path(path: str | Path) -> str:
+    """화면과 기록에 남길 경로를 반환합니다.
+
+    절대 경로에는 사용자 이름이 들어갈 수 있어 저장소 루트 기준으로 바꿉니다.
+    저장소 밖의 파일은 이름만 남깁니다.
+    """
+    path = Path(path)
+    if not path.is_absolute():
+        return path.as_posix()
     try:
         return path.relative_to(ROOT).as_posix()
     except ValueError:
-        return str(path)
+        return path.name
 
 
 def _read_with_base(path: Path, seen: tuple[Path, ...] = ()) -> dict[str, Any]:
     """`base` 설정을 먼저 읽고 현재 파일의 값으로 덮어씁니다."""
     if path in seen:
-        raise ValueError(f"설정 파일이 서로를 base로 참조합니다: {_display(path)}")
+        raise ValueError(f"설정 파일이 서로를 base로 참조합니다: {display_path(path)}")
     config = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
 
     base = config.pop("base", None)

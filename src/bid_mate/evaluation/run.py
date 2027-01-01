@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from bid_mate.config import ROOT, load_config, should_save_results
+from bid_mate.config import ROOT, display_path, load_config, should_save_results
 from bid_mate.evaluation.dataset import load_dataset, prepare_evaluation_rows
 from bid_mate.evaluation.oracle import build_oracle_hits
 from bid_mate.generation.cost import estimate_cost
@@ -158,7 +158,9 @@ def main(argv: list[str] | None = None) -> None:
     evaluation = config["evaluation"]
     dataset_path = args.dataset or evaluation["dataset_path"]
     if not dataset_path.is_file():
-        raise FileNotFoundError(f"평가셋을 찾을 수 없습니다: {dataset_path}")
+        raise FileNotFoundError(
+            f"평가셋을 찾을 수 없습니다: {display_path(dataset_path)}"
+        )
 
     rows = prepare_evaluation_rows(load_dataset(dataset_path))
     """평가셋 원본 함수 사용 가능하도록 내용 변경"""
@@ -169,7 +171,7 @@ def main(argv: list[str] | None = None) -> None:
     if completed:
         _validate_resume(completed, rows, dataset_sha256, fingerprint)
     print("설정 파일:", config["config_file"])
-    print("평가셋:", dataset_path)
+    print("평가셋:", display_path(dataset_path))
     if retrieval_only:
         print("평가 방식: 검색 단독 (답변 생성 없음)")
     oracle_hits = {}
@@ -186,7 +188,7 @@ def main(argv: list[str] | None = None) -> None:
     # 정답 근거 평가는 인덱스를 쓰지 않아 None입니다.
     index_dir = getattr(store, "index_dir", None)
     if run_path:
-        print("결과 저장:", run_path)
+        print("결과 저장:", display_path(run_path))
 
     for item in rows:
         question_id = item["question_id"]
@@ -304,7 +306,7 @@ def main(argv: list[str] | None = None) -> None:
         print("\n실행 결과를 저장하지 않았습니다.")
         return
 
-    print("\n결과 저장:", run_path)
+    print("\n결과 저장:", display_path(run_path))
 
 
 if __name__ == "__main__":
