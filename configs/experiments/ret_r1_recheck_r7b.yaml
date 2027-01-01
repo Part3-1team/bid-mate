@@ -1,0 +1,9 @@
+# R1 재확인 2: 최종 검색 설정(R4+R3+R2+R5+R7-b) 위에 하이브리드(비중 0.5)를 더합니다.
+# 값은 ret_r1_recheck.yaml과 같습니다. 기준은 ret_r7_both_names.yaml입니다.
+base: ret_r7_both_names.yaml
+
+retrieval:
+  mode: hybrid
+  fetch_k: 20
+  dense_weight: 0.5
+  rrf_k: 60
