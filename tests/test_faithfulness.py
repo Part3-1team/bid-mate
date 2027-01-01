@@ -188,3 +188,32 @@ def test_input_statuses_do_not_require_judge(changes, enabled, status, reason):
         reason,
         None,
     )
+
+
+def test_ragas_receives_answer_without_citations_preserving_original(monkeypatch):
+    from bid_mate.evaluation.faithfulness import TracedFaithfulness
+
+    mock = AsyncMock(side_effect=RuntimeError("test"))
+    monkeypatch.setattr(TracedFaithfulness, "ascore", mock)
+    item = {**ITEM, "response": "사업기간은 7개월입니다 [1, 2]."}
+
+    asyncio.run(
+        evaluate_faithfulness(
+            item, llm_factory("gpt-4o-mini", client=AsyncOpenAI(api_key="test-key"))
+        )
+    )
+
+    assert mock.await_args.kwargs["response"] == "사업기간은 7개월입니다."
+    assert mock.await_args.kwargs["retrieved_contexts"] == ITEM["contexts"]
+    assert item["response"] == "사업기간은 7개월입니다 [1, 2]."
+
+
+def test_citation_only_response_is_not_sent_to_faithfulness_judge(monkeypatch):
+    from bid_mate.evaluation.faithfulness import TracedFaithfulness
+
+    mock = AsyncMock()
+    monkeypatch.setattr(TracedFaithfulness, "ascore", mock)
+    record = asyncio.run(evaluate_faithfulness({**ITEM, "response": "[1]"}, object()))
+
+    assert (record["status"], record["reason"]) == ("failed", "missing_response")
+    mock.assert_not_awaited()

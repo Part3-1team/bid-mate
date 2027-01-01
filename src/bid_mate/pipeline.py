@@ -7,42 +7,49 @@ from typing import Any
 
 from langchain_community.vectorstores import FAISS
 
-from bid_mate.chunking.split import split_documents
+from bid_mate.chunking.chunk import chunk_documents
 from bid_mate.config import should_save_results
 from bid_mate.embedding.openai import create_embeddings
-from bid_mate.generation.openai import generate_answer
-from bid_mate.preprocessing.parse import parse_documents
+from bid_mate.generation.context import source_label
+from bid_mate.generation.cost import estimate_cost
+from bid_mate.generation.openai import generate_answer, generation_features
 from bid_mate.preprocessing.parsed import load_parsed_documents
-from bid_mate.retrieval.index import build_index, get_index_dir, load_index
+from bid_mate.retrieval.index import (
+    build_index,
+    get_index_dir,
+    load_index,
+    search_db_paths,
+)
+from bid_mate.retrieval.rewrite import rewrite_question
 from bid_mate.retrieval.search import retrieve_documents
 from bid_mate.run_records import append_record, create_run_file
 
 
 def prepare_index(config: dict[str, Any]) -> FAISS:
     """저장된 인덱스를 불러오고, 없으면 문서를 읽어 새로 만듭니다."""
-    embeddings = create_embeddings(config)
     index_dir = get_index_dir(config)
+    embeddings = create_embeddings(config)
     store = load_index(index_dir, embeddings)
     if store is None:
-        chunks = split_documents(load_documents(config), config)
+        chunks = chunk_documents(load_documents(config), config)
         store = build_index(chunks, embeddings, index_dir)
     return store
 
 
 def load_documents(config: dict[str, Any]) -> list[dict[str, Any]]:
-    """`data.parsed_dbs`가 있으면 파싱 결과 DB를, 없으면 ZIP을 직접 파싱해 읽습니다."""
-    data = config["data"]
-    if data.get("parsed_dbs"):
-        return load_parsed_documents(data["parsed_dbs"], data.get("selected_files"))
-    return parse_documents(config)
+    """검색에 채택된 파싱 결과만 읽는다."""
+    return load_parsed_documents(
+        search_db_paths(config), config["data"].get("selected_files")
+    )
 
 
 def answer_question(
     question: str,
-    store: FAISS,
+    store: FAISS | None,
     config: dict[str, Any],
     *,
     history: tuple[str, str] | None = None,
+    hits: list[dict[str, Any]] | None = None,
     include_details: bool = False,
     run_path: Path | None = None,
     record: bool = True,
@@ -50,21 +57,39 @@ def answer_question(
     """검색하고 답변한 뒤 실행 기록을 남깁니다.
 
     평가 시에는 검색 순서와 실제 참고 청크, 전체 응답 시간을 함께 반환합니다.
+    `hits`를 넘기면 검색하지 않고 그 목록을 근거로 답합니다(빈 목록도 그대로 씁니다).
+    이때 `store`는 쓰지 않으므로 None이어도 됩니다.
     """
     save_results = should_save_results(config)
     started = time.perf_counter()
-    search_query = question
     generation_question = question
+    generation_history = None
+    history_mode = generation_features(config.get("generation", {}))["history_mode"]
     if history is not None:
         previous_question, previous_answer = history
-        search_query = f"{previous_question} {question}"
-        generation_question = (
-            f"이전 질문: {previous_question}\n"
-            f"이전 답변: {previous_answer}\n"
-            f"후속 질문: {question}"
+        if history_mode == "messages":
+            generation_history = [history]
+        else:
+            generation_question = (
+                f"이전 질문: {previous_question}\n"
+                f"이전 답변: {previous_answer}\n"
+                f"후속 질문: {question}"
+            )
+    rewrite = None
+    if hits is None:
+        rewrite = rewrite_follow_up(question, history, config)
+        search_query = (
+            rewrite["query"] if rewrite else build_search_query(question, history)
         )
-    hits = retrieve_documents(search_query, store, config)["hits"]
-    result = generate_answer(generation_question, hits, config)
+        hits = retrieve_documents(search_query, store, config)["hits"]
+    if generation_history is None:
+        result = generate_answer(generation_question, hits, config)
+    else:
+        result = generate_answer(
+            generation_question, hits, config, history=generation_history
+        )
+    if rewrite:
+        result["rewrite"] = rewrite
     if include_details:
         result["contexts"] = [hit["text"] for hit in hits]
         result["ranked_sources"] = [hit["document_id"] for hit in hits]
@@ -73,6 +98,60 @@ def answer_question(
         _log_run(question, hits, result, config, run_path or create_run_file())
 
     return result
+
+
+def build_search_query(question: str, history: tuple[str, str] | None = None) -> str:
+    """검색에 쓸 질문을 만듭니다. 후속 질문이면 앞 질문을 이어 붙입니다.
+
+    이전 답변은 검색에 쓰지 않으므로, 생성 없이 검색만 할 때도 결과가 같습니다.
+    """
+    if history is None:
+        return question
+    return f"{history[0]} {question}"
+
+
+def rewrite_follow_up(
+    question: str, history: tuple[str, str] | None, config: dict[str, Any]
+) -> dict[str, Any] | None:
+    """`retrieval.query_rewrite: llm`이면 후속 질문을 완전한 질문으로 다시 씁니다.
+
+    첫 질문이거나 설정이 꺼져 있으면 LLM을 호출하지 않고 None을 반환합니다.
+    """
+    # 잘못된 값은 설정을 읽을 때(get_retrieval_options) 이미 오류로 알립니다.
+    mode = config.get("retrieval", {}).get("query_rewrite", "concat")
+    if history is None or mode != "llm":
+        return None
+    return rewrite_question(question, history[0], config["generation"])
+
+
+def retrieve_for_evaluation(
+    question: str,
+    store: FAISS,
+    config: dict[str, Any],
+    *,
+    history: tuple[str, str] | None = None,
+) -> dict[str, Any]:
+    """답변을 만들지 않고 검색만 해서 채점에 필요한 값을 반환합니다.
+
+    `answer_question`과 같은 검색 질문·출처 형식을 써서, 두 결과의 검색 지표를
+    그대로 비교할 수 있습니다. 답변 생성 API는 호출하지 않습니다. 질문 재작성을 켜면
+    후속 질문에서만 LLM을 한 번 호출하고, 그 시간도 검색 시간에 넣습니다.
+    """
+    started = time.perf_counter()
+    rewrite = rewrite_follow_up(question, history, config)
+    search_query = (
+        rewrite["query"] if rewrite else build_search_query(question, history)
+    )
+    hits = retrieve_documents(search_query, store, config)["hits"]
+    elapsed = time.perf_counter() - started
+    return {
+        **({"rewrite": rewrite} if rewrite else {}),
+        # 출처 이름은 생성 단계와 같은 형식이어야 source_recall 채점이 맞습니다.
+        "sources": list(dict.fromkeys(source_label(hit) for hit in hits)),
+        "contexts": [hit["text"] for hit in hits],
+        "ranked_sources": [hit["document_id"] for hit in hits],
+        "retrieval_seconds": round(elapsed, 4),
+    }
 
 
 def _log_run(
@@ -88,8 +167,8 @@ def _log_run(
         "question": question,
         "config_file": config.get("config_file"),
         "selected_files": config["data"].get("selected_files") or [],
-        # 어느 파싱 결과로 검색했는지 남깁니다. 없으면 ZIP을 직접 파싱한 실행입니다.
-        "parsed_dbs": [Path(p).name for p in config["data"].get("parsed_dbs") or []],
+        # parsed_dbs를 지정하지 않으면 기본 HWP·PDF 파싱 DB를 읽습니다.
+        "parsed_dbs": [Path(p).name for p in search_db_paths(config)],
         "settings": {
             name: config[name]
             for name in ("chunking", "embedding", "retrieval", "generation")
@@ -100,5 +179,10 @@ def _log_run(
         ],
         "generation_seconds": result["seconds"],
         "usage": result["usage"],
+        "cost_usd": estimate_cost(result["usage"], config["generation"]),
     }
+    if "rewrite" in result:
+        record["rewrite"] = result["rewrite"]
+    if "citations" in result:
+        record["citations"] = result["citations"]
     append_record(run_path, record)

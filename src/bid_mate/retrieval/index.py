@@ -11,30 +11,29 @@ from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 
 from bid_mate.config import ROOT
+from bid_mate.preprocessing.build import database_for
 from bid_mate.preprocessing.parsed import check_parsed_dbs
 
-# 이 코드가 바뀌면 청크가 달라질 수 있어 인덱스를 새로 만듭니다.
-PIPELINE_FILES = ("preprocessing/parse.py", "chunking/split.py")
-
-
 PARSED_DB_FILES = ("preprocessing/parsed.py", "chunking/split.py")
+# 청킹 옵션을 켰을 때만 키에 넣는 코드. 켜지 않은 설정의 인덱스 폴더 이름은 바뀌지 않습니다.
+CHUNK_FILE = "chunking/chunk.py"
+TABLES_FILE = "chunking/tables.py"
+HEADING_FILE = "chunking/heading.py"
+
+
+def search_db_paths(config: dict[str, Any]) -> list[Path]:
+    """문서 로딩과 색인 선택에서 동일한 형식별 DB를 사용한다."""
+    paths = config["data"].get("parsed_dbs")
+    if not paths:
+        paths = [database_for("document.hwp"), database_for("document.pdf")]
+    return paths
 
 
 def get_index_dir(config: dict[str, Any]) -> Path:
-    """데이터·파싱·청킹·임베딩 설정에 따라 다른 폴더 경로를 반환합니다.
-
-    `data.parsed_dbs`가 있으면 ZIP 대신 파싱 결과 DB의 해시로 폴더를 나눕니다.
-    없을 때의 폴더 이름은 기존과 같아서, 이미 만든 인덱스를 그대로 씁니다.
-    """
-    parsed_dbs = config["data"].get("parsed_dbs")
-    if parsed_dbs:
-        check_parsed_dbs(parsed_dbs)
-        data_hash: str | list[str] = [_file_hash(path) for path in parsed_dbs]
-        code_files = PARSED_DB_FILES
-    else:
-        data_hash = _file_hash(config["data"]["zip_path"])
-        code_files = PIPELINE_FILES
-
+    """파싱 DB와 청킹·임베딩 설정으로 검색 색인 경로를 정한다."""
+    paths = search_db_paths(config)
+    check_parsed_dbs(paths)
+    data_hash = [_file_hash(path) for path in paths]
     package_dir = Path(__file__).resolve().parents[1]
     key = {
         "data": data_hash,
@@ -42,9 +41,17 @@ def get_index_dir(config: dict[str, Any]) -> Path:
         "chunking": config["chunking"],
         "embedding": config["embedding"],
         "code": [
-            (package_dir / name).read_text(encoding="utf-8") for name in code_files
+            (package_dir / name).read_text(encoding="utf-8") for name in PARSED_DB_FILES
         ],
     }
+    chunking = config["chunking"]
+    extra = []
+    if chunking.get("html_tables"):
+        extra += [CHUNK_FILE, TABLES_FILE]
+    if chunking.get("strategy", "recursive") != "recursive":
+        extra += [CHUNK_FILE, HEADING_FILE]
+    for name in dict.fromkeys(extra):
+        key["code"].append((package_dir / name).read_text(encoding="utf-8"))
     digest = hashlib.sha256(
         json.dumps(key, sort_keys=True, ensure_ascii=False).encode("utf-8")
     ).hexdigest()
@@ -61,9 +68,12 @@ def load_index(index_dir: Path, embeddings: Embeddings) -> FAISS | None:
     if not (index_dir / "meta.json").is_file():
         return None
     # pickle을 읽으므로 이 컴퓨터에서 직접 만든 인덱스만 불러와야 합니다.
-    return FAISS.load_local(
+    store = FAISS.load_local(
         str(index_dir), embeddings, allow_dangerous_deserialization=True
     )
+    # BM25가 형태소 분석 결과를 같은 폴더에 저장할 때 씁니다(bm25.py).
+    store.index_dir = index_dir
+    return store
 
 
 def build_index(
@@ -99,4 +109,5 @@ def build_index(
         "indexing_seconds": round(elapsed, 2),
     }
     (index_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    store.index_dir = index_dir
     return store

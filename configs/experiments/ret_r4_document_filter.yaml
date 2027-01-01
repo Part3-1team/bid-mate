@@ -1,0 +1,6 @@
+# R4 메타데이터 필터: 질문에서 문서 1개를 찾으면 그 문서 안에서만 검색합니다.
+# 파일명(기관_사업명)과 비교하며, 못 찾거나 애매하면 전체에서 검색합니다.
+base: ret_r0_baseline.yaml
+
+retrieval:
+  document_match: single

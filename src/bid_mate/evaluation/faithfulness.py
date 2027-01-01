@@ -10,6 +10,7 @@ from ragas.metrics.collections import Faithfulness
 from ragas.metrics.collections.faithfulness.util import NLIStatementOutput
 
 from bid_mate.evaluation.score import classify_abstention
+from bid_mate.generation.citations import strip_citations
 
 WITHHOLDING_ACTION = (
     r"(?:확인|답변|판단|파악|특정)할 수 없(?:습니다|다|음)"
@@ -136,10 +137,16 @@ async def evaluate_faithfulness(
     if isinstance(sources, (list, tuple)) and len(sources) == len(contexts):
         record["context_sources"] = list(sources)
 
+    scoring_response = strip_citations(response).strip()
+    if not scoring_response:
+        return {**record, "status": "failed", "reason": "missing_response"}
+
     metric = TracedFaithfulness(judge, has_withholding=has_withholding)
     try:
         result = await metric.ascore(
-            user_input=question, response=response, retrieved_contexts=list(contexts)
+            user_input=question,
+            response=scoring_response,
+            retrieved_contexts=list(contexts),
         )
     except Exception as error:  # noqa: BLE001 - 외부 응답 및 파싱 예외를 문항 단위로 기록합니다.
         record.update(

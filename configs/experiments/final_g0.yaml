@@ -1,0 +1,22 @@
+# 최종 청킹 G0: 최종 청킹(v2_parsed_heading.yaml) + 문서 100개 + 60문항. 생성 설정은 G0(v2_parsed_800.yaml)과 같습니다.
+# final_g4.yaml과 비교해, 임시 청킹에서 고른 생성 설정이 최종 청킹에서도 나은지 확인합니다.
+# 검색은 Retrieval 실험에서 채택한 설정(R4+R3+R2+R5+R7-b, ret_r7_both_names.yaml)을 씁니다. final_g4.yaml에도 함께 적용됩니다.
+# R7-b(document_name)는 답변도 좋아져 채택했습니다(팀 확인 대기, docs/retrieval_experiments.md). 빼려면 그 줄만 지웁니다.
+# 검색 설정이 다른 결과(top_k 5이던 때, document_name이 없던 때)와 섞어 평균 내지 않습니다.
+base: v2_parsed_heading.yaml
+
+data:
+  # 비우면 파싱 DB의 문서 100개를 모두 읽습니다. 인덱스는 Retrieval 기준선(ret_r0_baseline.yaml)과 같습니다.
+  selected_files: []
+
+retrieval:
+  document_match: all # R4: 질문에서 찾은 문서 1개 안에서 검색, R3: 문서 2~3개면 문서마다 따로 검색
+  max_docs: 3
+  top_k: 10 # R2
+  query_rewrite: llm # R5: 후속 질문만 LLM으로 완전한 질문으로 바꿔 검색
+  document_name: both # R7-b: 사업명을 둔 질문과 뺀 질문의 검색 결과를 순위로 합침
+
+evaluation:
+  # 채점·비교 명령에도 이 설정 파일을 --config로 넘겨야 같은 60문항을 읽습니다.
+  dataset_path: data/raw/evaluation/answer_review_v3_final.jsonl
+  strip_markup: true

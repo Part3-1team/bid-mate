@@ -1,0 +1,14 @@
+# 최종 청킹 후보(청킹 실험 NP-C2T): V2 파싱 결과 + HTML 표 변환 + 정리 + 장·절 제목 기준, 최대 800자
+# - v2_parsed.yaml(파싱 결과 DB, 문서 목록·검색·생성은 evaluation.yaml)을 그대로 쓰고 청킹만 바꿉니다.
+# - 근거: 「청킹 최종 선정 보고서」 (NP-C2T 근거 Recall 0.410, 근거 MRR 0.458, 37문항 · top_k 5)
+base: v2_parsed.yaml
+
+chunking:
+  # 자르기 전에 HTML 표를 '셀 | 셀' 줄로 바꿉니다 (text | markdown).
+  # 새 파싱은 병합 셀 표가 HTML로 들어와 태그가 글자의 약 30%를 차지합니다.
+  html_tables: text
+  # recursive(기본, 페이지마다 재귀 분할) | heading(정리 + 장·절 제목 기준)
+  strategy: heading
+  heading_levels: 2    # 1이면 장만, 2이면 장·절
+  chunk_size: 800      # 글자 수 기준
+  chunk_overlap: 160   # 긴 절을 재귀 분할할 때만 씁니다

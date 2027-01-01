@@ -43,6 +43,11 @@ def load_config(path: Path = DEFAULT_CONFIG) -> dict[str, Any]:
     top_k = config["retrieval"].get("top_k")
     if not isinstance(top_k, int) or isinstance(top_k, bool) or top_k < 1:
         raise ValueError("retrieval.top_k는 1 이상의 정수여야 합니다.")
+    # fetch_k·diversity·mode 같은 검색 설정 오류도 인덱스를 만들기(임베딩 비용) 전에 알립니다.
+    # 설정만 읽는 곳에서 FAISS·LangChain을 불러오지 않도록 여기서 import합니다.
+    from bid_mate.retrieval.search import get_retrieval_options
+
+    get_retrieval_options(config)
 
     should_save_results(config)
 

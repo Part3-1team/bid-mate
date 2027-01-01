@@ -2,6 +2,8 @@
 
 import importlib.util
 import json
+import sqlite3
+from contextlib import closing
 
 import pytest
 import yaml
@@ -10,6 +12,7 @@ from langchain_core.embeddings import DeterministicFakeEmbedding
 from bid_mate import pipeline
 from bid_mate.config import ROOT, display_path, load_config
 from bid_mate.evaluation import run as evaluation_run
+from bid_mate.preprocessing.store import save_document
 from bid_mate.retrieval import index as index_module
 
 RAG_SECTIONS = ("chunking", "embedding", "retrieval", "generation")
@@ -163,8 +166,21 @@ def test_cli_reuses_one_run_file_for_multiple_questions(tmp_path, monkeypatch):
 
 
 def _index_config(zip_path, **chunking):
+    db = zip_path.with_suffix(".sqlite")
+    if not db.exists():
+        info = {
+            "document_id": "a.hwp",
+            "source_sha256": "0",
+            "parser": "test",
+            "parser_version": "1",
+            "settings": {},
+            "status": "success",
+            "message": "",
+        }
+        unit = {"location_type": "section", "location": 1, "text": "가" * 30}
+        save_document(db, info, {"units": [unit], "images": []})
     return {
-        "data": {"zip_path": zip_path, "selected_files": ["a.hwp"]},
+        "data": {"zip_path": zip_path, "selected_files": ["a.hwp"], "parsed_dbs": [db]},
         "chunking": {"chunk_size": 500, "chunk_overlap": 100, **chunking},
         "embedding": {"provider": "openai", "model": "e"},
         "retrieval": {"top_k": 5},
@@ -186,6 +202,9 @@ def test_index_dir_changes_only_with_index_settings(tmp_path, monkeypatch):
     assert index_module.get_index_dir(_index_config(zip_path, chunk_size=400)) != first
 
     zip_path.write_bytes(b"changed zip")
+    assert index_module.get_index_dir(config) == first
+    with closing(sqlite3.connect(config["data"]["parsed_dbs"][0])) as conn, conn:
+        conn.execute("UPDATE units SET text = ?", ("변경된 본문",))
     assert index_module.get_index_dir(_index_config(zip_path)) != first
 
 
@@ -196,11 +215,13 @@ def test_prepare_index_builds_once_then_reuses(tmp_path, monkeypatch):
     config = _index_config(zip_path)
     parsed = []
 
-    def fake_parse(cfg):
-        parsed.append(True)
-        return [{"document_id": "a.hwp", "text": "가" * 30, "metadata": {"page": 0}}]
+    load = pipeline.load_parsed_documents
 
-    monkeypatch.setattr(pipeline, "parse_documents", fake_parse)
+    def record_load(paths, selected):
+        parsed.append(paths)
+        return load(paths, selected)
+
+    monkeypatch.setattr(pipeline, "load_parsed_documents", record_load)
     monkeypatch.setattr(
         pipeline, "create_embeddings", lambda cfg: DeterministicFakeEmbedding(size=8)
     )
@@ -269,6 +290,7 @@ def test_evaluation_run_uses_config_dataset_and_pipeline(tmp_path, monkeypatch):
     )
     seen = {}
     monkeypatch.setattr(evaluation_run, "prepare_index", lambda cfg: "store")
+    monkeypatch.setattr(evaluation_run, "_resume_fingerprint", lambda *args: "test")
 
     def fake_answer(
         question, store, cfg, *, history=None, include_details=False, record=True
@@ -436,6 +458,7 @@ def test_evaluation_records_failure_before_stopping(tmp_path, monkeypatch):
     }
     monkeypatch.setattr(evaluation_run, "load_evaluation_config", lambda: config)
     monkeypatch.setattr(evaluation_run, "prepare_index", lambda cfg: "store")
+    monkeypatch.setattr(evaluation_run, "_resume_fingerprint", lambda *args: "test")
 
     def fail(*args, **kwargs):
         raise RuntimeError("민감할 수 있는 상세 오류")
@@ -449,3 +472,45 @@ def test_evaluation_records_failure_before_stopping(tmp_path, monkeypatch):
     assert result["status"] == "failed"
     assert result["error_type"] == "RuntimeError"
     assert "민감할 수 있는 상세 오류" not in output.read_text(encoding="utf-8")
+
+
+def test_evaluation_run_accepts_explicit_config(tmp_path, monkeypatch):
+    config_path = tmp_path / "evaluation_v2.yaml"
+    seen = []
+
+    def capture_config(path):
+        seen.append(path)
+        raise ValueError("설정 선택 확인")
+
+    monkeypatch.setattr(evaluation_run, "load_evaluation_config", capture_config)
+    with pytest.raises(ValueError, match="설정 선택 확인"):
+        evaluation_run.main(["--config", str(config_path)])
+    assert seen == [config_path]
+
+
+def test_additional_evaluation_config_excludes_base_documents():
+    base = evaluation_run.load_evaluation_config()
+    additional = evaluation_run.load_evaluation_config(
+        ROOT / "configs" / "evaluation_v2.yaml"
+    )
+    base_documents = set(base["data"]["selected_files"])
+    additional_documents = set(additional["data"]["selected_files"])
+    assert len(base_documents) == 10
+    assert len(additional_documents) == 90
+    assert not base_documents & additional_documents
+    assert additional["evaluation"]["dataset_path"] == (
+        ROOT / "data/raw/evaluation/evaluation_v2_review_final.jsonl"
+    )
+
+
+def test_v3_uses_shared_parsed_databases_and_saves_results():
+    config = evaluation_run.load_evaluation_config(ROOT / "configs/evaluation_v3.yaml")
+    assert len(config["data"]["selected_files"]) == 100
+    assert [path.name for path in config["data"]["parsed_dbs"]] == [
+        "parsed_hwp_96_v2.sqlite",
+        "parsed_pdf_4.sqlite",
+    ]
+    assert config["evaluation"]["dataset_path"] == (
+        ROOT / "data/raw/evaluation/answer_review_v3_final.jsonl"
+    )
+    assert config["logging"]["save_results"] is True

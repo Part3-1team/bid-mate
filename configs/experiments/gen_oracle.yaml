@@ -1,0 +1,6 @@
+# 0순위: 검색하지 않고 정답 근거를 바로 넣어 생성만 평가합니다. 기준은 v2_parsed_800.yaml(G0)입니다.
+# 다른 실험 파일이 이 파일을 base로 쓰지 않습니다(정답 근거가 함께 들어갑니다).
+base: v2_parsed_800.yaml
+
+evaluation:
+  oracle_context: true

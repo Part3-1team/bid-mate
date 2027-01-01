@@ -9,7 +9,7 @@ import yaml
 
 from bid_mate import pipeline
 from bid_mate.config import ROOT, load_config
-from bid_mate.generation.openai import _source_label
+from bid_mate.generation.context import source_label
 from bid_mate.preprocessing.parsed import display_name, load_parsed_documents
 from bid_mate.preprocessing.store import save_document
 from bid_mate.retrieval import index as index_module
@@ -120,15 +120,33 @@ def test_unknown_db_format_is_error(tmp_path):
         load_parsed_documents([db])
 
 
-def test_pipeline_reads_parsed_dbs_only_when_configured(dbs, monkeypatch):
-    monkeypatch.setattr(pipeline, "parse_documents", lambda config: ["zip"])
+@pytest.fixture
+def default_dbs(dbs, monkeypatch):
+    def database_for(name):
+        return dbs[0] if name.endswith(".hwp") else dbs[1]
 
-    assert pipeline.load_documents({"data": {}}) == ["zip"]
+    monkeypatch.setattr(index_module, "database_for", database_for)
+    return dbs
+
+
+def test_pipeline_reads_default_and_explicit_parsed_dbs(default_dbs):
+    dbs = default_dbs
+    docs = pipeline.load_documents({"data": {}})
+    assert {d["document_id"] for d in docs} == {HWP_NAME, PDF_NAME}
     config = {"data": {"parsed_dbs": dbs, "selected_files": [HWP_NAME]}}
     assert {d["document_id"] for d in pipeline.load_documents(config)} == {HWP_NAME}
 
 
-def test_index_dir_changes_with_parsed_db(tmp_path, dbs, monkeypatch):
+def test_missing_default_db_stops_before_embedding(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        index_module, "database_for", lambda name: tmp_path / f"{name}.sqlite"
+    )
+    with pytest.raises(FileNotFoundError, match="document.hwp.sqlite"):
+        pipeline.prepare_index({"data": {"zip_path": tmp_path / "files.zip"}})
+
+
+def test_index_dir_changes_with_parsed_db(tmp_path, default_dbs, monkeypatch):
+    dbs = default_dbs
     monkeypatch.setattr(index_module, "ROOT", tmp_path)
     zip_path = tmp_path / "files.zip"
     zip_path.write_bytes(b"zip")
@@ -140,9 +158,12 @@ def test_index_dir_changes_with_parsed_db(tmp_path, dbs, monkeypatch):
             "embedding": {"provider": "openai", "model": "m"},
         }
 
-    from_zip = index_module.get_index_dir(config())
+    default_dir = index_module.get_index_dir(config())
     from_db = index_module.get_index_dir(config(parsed_dbs=dbs))
-    assert from_db != from_zip
+    assert from_db == default_dir
+    zip_path.write_bytes(b"changed zip")
+    assert index_module.get_index_dir(config()) == default_dir
+    assert index_module.get_index_dir(config(parsed_dbs=[dbs[0]])) != from_db
 
     _store_db(dbs[0], [("c.hwp", "success", ["새 문서"])])
     assert index_module.get_index_dir(config(parsed_dbs=dbs)) != from_db
@@ -150,9 +171,9 @@ def test_index_dir_changes_with_parsed_db(tmp_path, dbs, monkeypatch):
 
 def test_source_label_reads_hwp_section():
     hit = {"metadata": {"source": HWP_NAME, "section": 2}}
-    assert _source_label(hit) == f"{HWP_NAME}, HWP 2번째 구역"
+    assert source_label(hit) == f"{HWP_NAME}, HWP 2번째 구역"
     # 평가의 source_recall은 "파일명,"으로 비교하므로 파일명 앞부분이 그대로여야 합니다.
-    assert _source_label(hit).startswith(HWP_NAME + ",")
+    assert source_label(hit).startswith(HWP_NAME + ",")
 
 
 def test_v2_parsed_config_resolves_db_paths():

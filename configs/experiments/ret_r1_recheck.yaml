@@ -1,0 +1,9 @@
+# R1 재확인: 앞에서 채택한 설정(R4+R3+R2) 위에 하이브리드(비중 0.5)를 더합니다.
+# R0 위에서는 요약형 2문항이 나빠져 보류했습니다. 기준은 ret_r2_topk10.yaml입니다.
+base: ret_r2_topk10.yaml
+
+retrieval:
+  mode: hybrid
+  fetch_k: 20
+  dense_weight: 0.5
+  rrf_k: 60

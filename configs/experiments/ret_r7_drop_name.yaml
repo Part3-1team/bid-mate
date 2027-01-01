@@ -1,0 +1,7 @@
+# R7 사업명 빼고 검색: 문서를 찾은 뒤에는 질문에서 그 문서의 기관명·사업명을 빼고 검색합니다. LLM은 쓰지 않습니다.
+# 기준은 채택 설정인 ret_r5_rewrite.yaml(R4+R3+R2+R5)입니다.
+# 결과: 불채택. 자격·세부 조건 질문은 좋아지지만 사업개요에 답이 있는 금액·기간 질문이 나빠집니다.
+base: ret_r5_rewrite.yaml
+
+retrieval:
+  document_name: drop
