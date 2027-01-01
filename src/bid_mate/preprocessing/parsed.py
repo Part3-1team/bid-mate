@@ -33,8 +33,8 @@ def check_parsed_dbs(db_paths: list[Path]) -> None:
     if missing:
         names = ", ".join(path.name for path in missing)
         raise FileNotFoundError(
-            f"파싱 결과 DB가 없습니다: {names}. 팀 드라이브에서 받아 "
-            "data/processed/parsing/에 두세요."
+            f"현재 파싱된 문서가 없습니다. 파싱부터 해주세요.\n누락된 DB: {names}\n"
+            "공유된 DB는 팀 드라이브에서 받아 data/processed/parsing/에 넣어 주세요."
         )
 
 
@@ -82,6 +82,28 @@ def _read_db(db_path: Path) -> list[dict[str, Any]]:
             if "documents" in tables
             else set()
         )
+        if "parsing_versions" in tables:
+            # 기존 DB는 버전 행이 없는 원본을 계속 사용하고, 보류본은 제외한다.
+            key = "document_id" if "units" in tables else "document_key"
+            label = "document_id" if "units" in tables else "filename"
+            db.execute(f"""
+                CREATE TEMP VIEW searchable AS
+                SELECT d.*, COALESCE(v.original_name, d.{label}) AS search_name
+                FROM main.documents d
+                LEFT JOIN parsing_versions v ON v.result_id=d.{key}
+                WHERE v.active=1 OR (v.result_id IS NULL AND NOT EXISTS (
+                    SELECT 1 FROM parsing_versions chosen
+                    WHERE chosen.source_hash=d.source_sha256 AND chosen.active=1
+                ))
+            """)
+        elif "units" in tables:
+            db.execute(
+                "CREATE TEMP VIEW searchable AS SELECT *, document_id AS search_name FROM documents"
+            )
+        elif "output_json" in columns:
+            db.execute(
+                "CREATE TEMP VIEW searchable AS SELECT *, filename AS search_name FROM documents"
+            )
         if "units" in tables:
             return _read_store(db, db_path.name)
         if "output_json" in columns:
@@ -103,8 +125,8 @@ def _read_store(db: sqlite3.Connection, db_name: str) -> list[dict[str, Any]]:
         )
 
     rows = db.execute(
-        "SELECT u.document_id, u.location_type, u.location, u.text FROM units u "
-        "JOIN documents d ON d.document_id = u.document_id "
+        "SELECT d.search_name, u.location_type, u.location, u.text FROM units u "
+        "JOIN searchable d ON d.document_id = u.document_id "
         "WHERE d.status != 'failed' ORDER BY u.document_id, u.unit_index"
     ).fetchall()
     return [
@@ -114,15 +136,30 @@ def _read_store(db: sqlite3.Connection, db_name: str) -> list[dict[str, Any]]:
     ]
 
 
+def with_table_rows(text: str, rows: list) -> str:
+    """청킹 전에 병합된 셀의 열·행 범위를 값과 함께 보존한다."""
+    lines = []
+    for row in rows:
+        cells = []
+        for col, height, width, value in row:
+            if value.strip():
+                cells.append(f"{col + 1}열({height}행×{width}열): {value.strip()}")
+        if cells:
+            lines.append(" | ".join(cells))
+    return "\n".join([text, *lines])
+
+
 def _read_pdf15(db: sqlite3.Connection) -> list[dict[str, Any]]:
     """PDF 15차 형식을 읽습니다. 쪽 번호(1부터)를 기존 page(0부터)로 바꿉니다."""
     documents = []
     for filename, output_json in db.execute(
-        "SELECT filename, output_json FROM documents ORDER BY filename"
+        "SELECT search_name, output_json FROM searchable ORDER BY search_name"
     ):
         name = display_name(filename)
         for page in json.loads(output_json)["pages"]:
             text = page.get("gfm") or ""
+            if page.get("mode") == "B":
+                text = with_table_rows(text, page["rows"])
             if text.strip():
                 documents.append(_make_document(name, "page", page["page"] - 1, text))
     return documents

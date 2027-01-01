@@ -120,15 +120,33 @@ def test_unknown_db_format_is_error(tmp_path):
         load_parsed_documents([db])
 
 
-def test_pipeline_reads_parsed_dbs_only_when_configured(dbs, monkeypatch):
-    monkeypatch.setattr(pipeline, "parse_documents", lambda config: ["zip"])
+@pytest.fixture
+def default_dbs(dbs, monkeypatch):
+    def database_for(name):
+        return dbs[0] if name.endswith(".hwp") else dbs[1]
 
-    assert pipeline.load_documents({"data": {}}) == ["zip"]
+    monkeypatch.setattr(index_module, "database_for", database_for)
+    return dbs
+
+
+def test_pipeline_reads_default_and_explicit_parsed_dbs(default_dbs):
+    dbs = default_dbs
+    docs = pipeline.load_documents({"data": {}})
+    assert {d["document_id"] for d in docs} == {HWP_NAME, PDF_NAME}
     config = {"data": {"parsed_dbs": dbs, "selected_files": [HWP_NAME]}}
     assert {d["document_id"] for d in pipeline.load_documents(config)} == {HWP_NAME}
 
 
-def test_index_dir_changes_with_parsed_db(tmp_path, dbs, monkeypatch):
+def test_missing_default_db_stops_before_embedding(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        index_module, "database_for", lambda name: tmp_path / f"{name}.sqlite"
+    )
+    with pytest.raises(FileNotFoundError, match="document.hwp.sqlite"):
+        pipeline.prepare_index({"data": {"zip_path": tmp_path / "files.zip"}})
+
+
+def test_index_dir_changes_with_parsed_db(tmp_path, default_dbs, monkeypatch):
+    dbs = default_dbs
     monkeypatch.setattr(index_module, "ROOT", tmp_path)
     zip_path = tmp_path / "files.zip"
     zip_path.write_bytes(b"zip")
@@ -140,9 +158,12 @@ def test_index_dir_changes_with_parsed_db(tmp_path, dbs, monkeypatch):
             "embedding": {"provider": "openai", "model": "m"},
         }
 
-    from_zip = index_module.get_index_dir(config())
+    default_dir = index_module.get_index_dir(config())
     from_db = index_module.get_index_dir(config(parsed_dbs=dbs))
-    assert from_db != from_zip
+    assert from_db == default_dir
+    zip_path.write_bytes(b"changed zip")
+    assert index_module.get_index_dir(config()) == default_dir
+    assert index_module.get_index_dir(config(parsed_dbs=[dbs[0]])) != from_db
 
     _store_db(dbs[0], [("c.hwp", "success", ["새 문서"])])
     assert index_module.get_index_dir(config(parsed_dbs=dbs)) != from_db
