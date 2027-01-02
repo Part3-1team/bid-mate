@@ -25,16 +25,20 @@ if len(index_folders) != 1:
         "data/index 안에 사용할 인덱스 폴더를 정확히 1개만 두어야 합니다. "
         f"현재 폴더 개수: {len(index_folders)}"
     )
-    index_dir = index_folders[0]
-    store = load_index(
-        index_dir, embeddings
-    )  # 출력 store: 검색에 사용할 FAISS 저장소 객체
-    print("인덱스 불러오기 성공:", store is not None)  # 터미널 확인용 코드
 
-    print("선택된 인덱스 폴더:", index_dir.name)
-    print("index.faiss 있음:", (index_dir / "index.faiss").is_file())
-    print("index.pkl 있음:", (index_dir / "index.pkl").is_file())
-    print("meta.json 있음:", (index_dir / "meta.json").is_file())
+index_dir = index_folders[0]
+store = load_index(index_dir, embeddings)
+
+if store is None:
+    raise FileNotFoundError(
+        "인덱스를 불러올 수 없습니다. meta.json이 있는지 확인해 주세요."
+    )
+
+print("인덱스 불러오기 성공:", store is not None)
+print("선택된 인덱스 폴더:", index_dir.name)
+print("index.faiss 있음:", (index_dir / "index.faiss").is_file())
+print("index.pkl 있음:", (index_dir / "index.pkl").is_file())
+print("meta.json 있음:", (index_dir / "meta.json").is_file())
 
 
 # 가짜 답변 만들기 (문서명, 페이지, 검색 근거 포함)
@@ -60,7 +64,17 @@ def reply(question, history):
 
     logger.info("질문을 수신했습니다.")
 
+    # 임시 테스트: 실제 검색을 호출하지 않음
     result = answer_question(question, store, config, include_details=True)
+    # result = {"retrieved_hits": []}
+
+    if not result["retrieved_hits"]:
+        logger.info("검색 결과가 없습니다.")
+        gr.Warning(
+            "관련 내용을 찾을 수 없습니다. 질문을 다시 입력해 주세요.",
+            duration=None,
+        )
+        return "", history
 
     answer = result["answer"]
     sources = result["sources"]
