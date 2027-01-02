@@ -300,4 +300,4 @@ def test_r8_config_changes_only_short_names():
     final = load_config(configs / "final_g0.yaml")["retrieval"]
 
     assert r8 == {**base, "short_names": True}
-    assert "short_names" not in final
+    assert final["short_names"] is True

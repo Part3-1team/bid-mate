@@ -23,7 +23,12 @@ def test_final_configs_use_adopted_retrieval() -> None:
     assert adopted["top_k"] == 10
     assert adopted["document_name"] == "both"
     for name in ("final_g0", "final_g4"):
-        assert _load(name)["retrieval"] == adopted
+        # R8·R9는 답변과 업무 시나리오까지 확인한 뒤 최종 설정에만 더했습니다.
+        assert _load(name)["retrieval"] == {
+            **adopted,
+            "short_names": True,
+            "query_route": "llm",
+        }
 
 
 def test_final_configs_share_data_with_retrieval_baseline() -> None:
