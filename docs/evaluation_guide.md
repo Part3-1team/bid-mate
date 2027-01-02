@@ -1,7 +1,7 @@
 # 베이스라인 평가 실행 안내
 
 모든 명령은 저장소 루트(`bid-mate/`)의 터미널에서 실행합니다.
-환경 설정과 원본 ZIP 준비는 [베이스라인 사용 가이드](baseline_guide.md)의 A·B를 먼저 마칩니다.
+환경 설정과 파싱 결과 DB 준비는 [베이스라인 사용 가이드](baseline_guide.md)의 A·B를 먼저 마칩니다.
 
 ## 설정: 베이스라인과 같은 조건
 
@@ -10,7 +10,7 @@
 
 | 항목 | 평가에서 쓰는 값 |
 | --- | --- |
-| 원본 ZIP, 파싱 | 베이스라인과 같음 (`data/raw/files.zip`, 같은 파싱 코드) |
+| 파싱 결과 DB | 베이스라인과 같음 (`data/processed/parsing/`의 HWP·PDF DB 2개) |
 | 청킹, 임베딩, 검색(`top_k`), 생성 모델 | 베이스라인과 같음 (`baseline.yaml` 값을 그대로 사용) |
 | **대상 문서(`data.selected_files`)** | `evaluation.yaml`에서 지정한 문서 목록. 평가셋의 정답 문서와 맞는지 확인합니다. |
 | 평가셋·결과 경로(`evaluation`) | 평가에만 있음 |
@@ -51,12 +51,12 @@ evaluation:
   output_dir: outputs
 ```
 
-평가셋만 바꾸지 말고 **같은 파일의 `data.selected_files`도 그 질문들이 참조하는 문서 목록에 맞춰 확인**합니다. 현재 설정의 문서 10개는 43문항 평가셋을 기준으로 지정됐으므로, 다른 평가셋을 실행할 때는 해당 문항의 정답 문서가 포함되도록 변경해야 합니다. 문서 이름은 원본 ZIP 안의 파일명과 맞아야 합니다.
+평가셋만 바꾸지 말고 **같은 파일의 `data.selected_files`도 그 질문들이 참조하는 문서 목록에 맞춰 확인**합니다. 현재 설정의 문서 10개는 43문항 평가셋을 기준으로 지정됐으므로, 다른 평가셋을 실행할 때는 해당 문항의 정답 문서가 포함되도록 변경해야 합니다. 문서 이름은 파싱 결과 DB의 파일명과 맞아야 합니다.
 
 실행 전에는 아래 항목을 확인합니다.
 
 1. 지정한 경로에 평가셋 파일이 실제로 있는지
-2. 평가 질문의 정답 문서가 `data.selected_files`와 원본 ZIP에 있는지
+2. 평가 질문의 정답 문서가 `data.selected_files`와 파싱 결과 DB에 있는지
 3. 문항 ID·답안·대화 순서 등의 형식이 평가 실행 코드에 맞는지
 4. 모범 답안 선택 기준이 팀에서 확인됐는지
 
@@ -70,17 +70,17 @@ evaluation:
 
    `configs/evaluation.yaml`의 `evaluation.dataset_path`를 열어 실제 파일명과 맞춥니다. 기본 설정을 사용한다면 `data/raw/evaluation/answer_review_final.jsonl`이 있어야 합니다. 평가셋의 실행 형식과 답안 기준은 팀에서 확인한 것을 사용합니다.
 
-2. 원본 ZIP이 `data/raw/files.zip`에 있고, `.env`에 `OPENAI_API_KEY`가 있는지 확인합니다. 아래 명령은 파일의 존재만 출력합니다. 키 값은 출력하지 않습니다.
+2. 파싱 결과 DB 2개가 `data/processed/parsing/`에 있고, `.env`에 `OPENAI_API_KEY`가 있는지 확인합니다. 아래 명령은 파일의 존재만 출력합니다. 키 값은 출력하지 않습니다.
 
    ```sh
-   ls data/raw/files.zip
+   ls data/processed/parsing
    ```
 
    ```sh
    ls data/raw/evaluation
    ```
 
-   예상 결과: 첫 명령은 ZIP 경로를, 두 번째는 평가셋 파일 이름을 표시합니다. 없는 파일은 팀의 공유 절차에 따라 준비합니다.
+   예상 결과: 첫 명령은 `parsed_hwp_96_v2.sqlite`와 `parsed_pdf_4.sqlite`를, 두 번째는 평가셋 파일 이름을 표시합니다. 없는 파일은 팀의 공유 절차에 따라 준비합니다.
 
 ## 평가 실행
 
@@ -275,7 +275,7 @@ uv run python -m bid_mate.evaluation.compare 기준.jsonl 비교.jsonl --config 
 | `FileNotFoundError: 평가셋을 찾을 수 없습니다: ...` | 기본 파일 `data/raw/evaluation/answer_review_final.jsonl` 또는 현재 `evaluation.dataset_path`에 지정한 경로 확인 |
 | `ValueError: 설정에 evaluation.dataset_path가 없습니다.` | `configs/evaluation.yaml`의 `evaluation` 섹션 확인 |
 | `KeyError: 'question_id'` | 검수 원본과 실행용 평가셋의 필드 형식을 비교하고 변환 기준을 담당자와 확인 |
-| ZIP·API 키·설정값 오류 | [베이스라인 사용 가이드 E. 오류 대응](baseline_guide.md#e-오류-대응) 참고 |
+| 파싱 결과 DB·API 키·설정값 오류 | [베이스라인 사용 가이드 E. 오류 대응](baseline_guide.md#e-오류-대응) 참고 |
 
 ## 현재 제한 사항
 
@@ -291,8 +291,8 @@ uv run python -m bid_mate.evaluation.compare 기준.jsonl 비교.jsonl --config 
 기본 평가 `configs/evaluation.yaml`은 10문서·43문항을, 추가 평가
 `configs/evaluation_v2.yaml`은 기본 10문서를 제외한 90문서·17문항을
 사용합니다. 두 설정 모두 `baseline.yaml`의 청킹·검색·모델 설정을 상속합니다.
-추가 설정의 90개 파일명은 현재 원본 ZIP을 기준으로 하므로 ZIP을 바꾸면 두 문서
-목록을 다시 검증해야 합니다. `selected_files: []`는 90개가 아니라 ZIP 전체를 읽습니다.
+추가 설정의 90개 파일명은 현재 파싱 결과 DB를 기준으로 하므로 DB를 바꾸면 두 문서
+목록을 다시 검증해야 합니다. `selected_files: []`는 90개가 아니라 DB의 문서 전체를 읽습니다.
 
 추가 평가는 `data/raw/evaluation/evaluation_v2_review_final.jsonl`을 사용합니다.
 추가 노트북 `notebooks/03_experiments/01_evaluation_v2.ipynb`의 평가 실행

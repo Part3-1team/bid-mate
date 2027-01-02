@@ -2,7 +2,7 @@
 
 ## 팀 기본: 로컬 실행
 
-1. [베이스라인 가이드 A·B](baseline_guide.md#a-최초-환경-설정)에 따라 저장소, `.env`, `data/raw/files.zip`을 준비합니다.
+1. [베이스라인 가이드 A·B](baseline_guide.md#a-최초-환경-설정)에 따라 저장소, `.env`, 파싱 결과 DB 2개를 준비합니다. 데이터 파트(`RUN_DATA`)를 실행할 때만 원본 ZIP(`data/raw/files.zip`)도 필요합니다.
 2. 저장소 루트에서 다음 명령을 실행해 의존성을 설치합니다. 이미 설치했다면 다시 동기화합니다.
 
    ```sh
@@ -21,12 +21,12 @@
 
 | 파트 | 스위치 | 동작과 예상 결과 |
 | --- | --- | --- |
-| 데이터 | `RUN_DATA` | 문서를 읽고 청킹해 페이지·청크 수 출력. HWP 변환 환경 필요 |
+| 데이터 | `RUN_DATA` | 원본 ZIP을 예전 방식(`parse_documents`)으로 직접 파싱하고 청킹해 페이지·청크 수 출력. HWP 변환 환경 필요 |
 | 검색 | `RUN_SEARCH` | 인덱스를 준비하고 검색 청크 수·출처 출력. 임베딩 API 호출 |
 | 생성 | `RUN_GENERATION` | 인덱스·검색을 거쳐 답변과 출처 출력. 임베딩·생성 API 호출 |
 | 평가 | `RUN_EVALUATION` | 평가 모듈이 설정된 평가셋 전체를 실행. 평가셋 형식 점검 후 사용 |
 
-기본값 `False`에서는 해당 파트가 실행되지 않았다는 메시지가 표시됩니다. 데이터·검색·생성 셀은 각자 설정과 데이터를 읽을 수 있지만, API나 원본 ZIP 등 해당 파트의 준비물은 필요합니다.
+기본값 `False`에서는 해당 파트가 실행되지 않았다는 메시지가 표시됩니다. 데이터·검색·생성 셀은 각자 설정과 데이터를 읽을 수 있지만, API 키나 파싱 결과 DB 등 해당 파트의 준비물은 필요합니다.
 
 검색용 인덱스를 처음 만들 때와 질문·평가 시 OpenAI API 호출과 비용이 발생합니다. `data/`는 Git에 포함되지 않으므로 팀에서 승인한 방법으로 각자 준비합니다. 평가셋 형식과 정답 기준은 검수 담당자 확인 후 확정합니다.
 
@@ -70,9 +70,9 @@ KeyError: 'question_id'
 | 노트북 단계 | 먼저 확인할 파일·위치 | 함께 확인할 것 |
 | --- | --- | --- |
 | 환경 확인 | `pyproject.toml` | 패키지 설치와 현재 노트북 커널 |
-| 공통 설정 | `configs/baseline.yaml` | ZIP 경로, 대상 문서, 모델과 청킹 설정 |
+| 공통 설정 | `configs/baseline.yaml` | 대상 문서, 모델과 청킹 설정 |
 | 설정 읽기 | `src/bid_mate/config.py` | YAML 상속과 설정값 검증 |
-| 문서 읽기 | `src/bid_mate/preprocessing/parse.py` | ZIP 위치, 파일명, HWP·PDF 파싱 |
+| 문서 읽기 | `src/bid_mate/preprocessing/parsed.py` | 파싱 결과 DB 위치, 파일명 |
 | 청킹 | `src/bid_mate/chunking/split.py` | 청크 크기와 겹침 설정 |
 | 임베딩 | `src/bid_mate/embedding/openai.py` | 임베딩 모델과 API 연결 |
 | 인덱스 | `src/bid_mate/retrieval/index.py` | 인덱스 생성·저장·불러오기 |
