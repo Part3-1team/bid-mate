@@ -23,6 +23,8 @@
   - `keep`(기본): 그대로 둡니다 / `drop`: 빼고 검색합니다
   - `both`: 그대로 둔 질문과 뺀 질문으로 각각 검색해 순위로 합칩니다(RRF, `rrf_k`).
     금액·기간은 사업명이 적힌 개요 청크에, 자격·세부 조건은 다른 청크에 있기 때문입니다
+- `short_names`(R8): `true`면 `document_match`가 '고려대 포털 사업'처럼 줄여 쓴 이름도 찾습니다.
+  기본은 `false`이고, 기존 방법으로 찾은 문서는 바뀌지 않습니다
 - `rrf_k`(기본 60), `dense_weight`(기본 0.5): `hybrid`에서 순위를 합칠 때 씁니다
 - `query_rewrite`: 후속 질문의 검색 질문을 만드는 방법. `concat`(기본, 앞 질문을 이어 붙임) /
   `llm`(완전한 질문으로 다시 씀, `rewrite.py`). 검색 전에 `pipeline.py`에서 씁니다
@@ -64,6 +66,7 @@ class RetrievalOptions:
     query_rewrite: str = "concat"
     document_match: str = "none"
     document_name: str = "keep"
+    short_names: bool = False
 
 
 def get_retrieval_options(config: dict[str, Any]) -> RetrievalOptions:
@@ -88,6 +91,11 @@ def get_retrieval_options(config: dict[str, Any]) -> RetrievalOptions:
     document_name = _choice(retrieval, "document_name", DOCUMENT_NAMES, "keep")
     if document_name != "keep" and document_match == "none":
         raise ValueError("retrieval.document_name은 document_match와 함께 써야 합니다.")
+    short_names = retrieval.get("short_names", False)
+    if not isinstance(short_names, bool):
+        raise TypeError("retrieval.short_names는 true 또는 false여야 합니다.")
+    if short_names and document_match == "none":
+        raise ValueError("retrieval.short_names는 document_match와 함께 써야 합니다.")
     return RetrievalOptions(
         top_k=top_k,
         fetch_k=fetch_k,
@@ -101,6 +109,7 @@ def get_retrieval_options(config: dict[str, Any]) -> RetrievalOptions:
         query_rewrite=_choice(retrieval, "query_rewrite", QUERY_REWRITES, "concat"),
         document_match=document_match,
         document_name=document_name,
+        short_names=short_names,
     )
 
 
@@ -208,7 +217,11 @@ def _match_documents(query: str, store: FAISS, options: RetrievalOptions) -> lis
     """범위를 좁힐 문서 ID입니다. 빈 목록이면 전체에서 검색합니다."""
     if options.document_match == "none":
         return []
-    document_ids = get_document_matcher(store).find(query)
+    matcher = get_document_matcher(store)
+    if options.short_names:
+        document_ids = list(matcher.find_with_short_names(query))
+    else:
+        document_ids = matcher.find(query)
     if len(document_ids) == 1:
         return document_ids if options.document_match in ("single", "all") else []
     if len(document_ids) > options.max_docs:
@@ -222,7 +235,12 @@ def _document_queries(
     """고른 문서 안에서 검색할 질문입니다. `both`이면 원래 질문과 이름을 뺀 질문 두 개입니다."""
     if options.document_name == "keep":
         return [query]
-    without_name = get_document_matcher(store).drop_names(query, document_ids)
+    matcher = get_document_matcher(store)
+    if options.short_names:
+        found = matcher.find_with_short_names(query)
+        without_name = matcher.drop_short_names(query, found)
+    else:
+        without_name = matcher.drop_names(query, document_ids)
     if options.document_name == "drop" or without_name == query:
         return [without_name]
     return [query, without_name]
