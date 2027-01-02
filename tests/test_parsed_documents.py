@@ -106,7 +106,7 @@ def test_failed_documents_are_skipped(tmp_path):
 
 def test_missing_db_and_duplicate_documents_are_errors(tmp_path, dbs):
     with pytest.raises(
-        FileNotFoundError, match=r"파싱부터 해주세요[.]\n누락된 DB: 없음[.]sqlite"
+        FileNotFoundError, match=r"누락된 DB: 없음[.]sqlite\n.*팀 드라이브"
     ):
         load_parsed_documents([tmp_path / "없음.sqlite"])
 
@@ -133,6 +133,14 @@ def test_pipeline_reads_default_and_explicit_dbs(dbs, monkeypatch):
     assert {d["document_id"] for d in docs} == {HWP_NAME, PDF_NAME}
     config = {"data": {"parsed_dbs": dbs, "selected_files": [HWP_NAME]}}
     assert {d["document_id"] for d in pipeline.load_documents(config)} == {HWP_NAME}
+
+
+def test_missing_default_db_stops_before_embedding(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        index_module, "database_for", lambda name: tmp_path / f"{name}.sqlite"
+    )
+    with pytest.raises(FileNotFoundError, match="document.hwp.sqlite"):
+        pipeline.prepare_index({"data": {"zip_path": tmp_path / "files.zip"}})
 
 
 def test_index_dir_changes_with_parsed_db(tmp_path, dbs, monkeypatch):

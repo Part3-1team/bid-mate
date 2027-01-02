@@ -33,7 +33,8 @@ def check_parsed_dbs(db_paths: list[Path]) -> None:
     if missing:
         names = ", ".join(path.name for path in missing)
         raise FileNotFoundError(
-            f"현재 파싱된 문서가 없습니다. 파싱부터 해주세요.\n누락된 DB: {names}"
+            f"현재 파싱된 문서가 없습니다. 파싱부터 해주세요.\n누락된 DB: {names}\n"
+            "공유된 DB는 팀 드라이브에서 받아 data/processed/parsing/에 넣어 주세요."
         )
 
 
