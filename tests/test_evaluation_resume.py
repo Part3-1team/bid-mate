@@ -1,6 +1,8 @@
 """평가 재개 시 서로 다른 데이터와 설정이 섞이지 않는지 확인합니다."""
 
 import json
+import sqlite3
+from contextlib import closing
 from types import SimpleNamespace
 
 import pytest
@@ -32,7 +34,8 @@ def make_config(tmp_path):
         encoding="utf-8",
     )
     database = tmp_path / "documents.sqlite"
-    database.write_bytes(b"version-1")
+    with closing(sqlite3.connect(database)) as db:
+        db.execute("PRAGMA user_version=1")
     config_path = tmp_path / "eval.yaml"
     settings = {
         "base": str(ROOT / "configs/evaluation.yaml"),
@@ -119,7 +122,8 @@ def test_resume_rejects_changed_or_missing_identity_before_index(
     if change == "dataset":
         dataset.write_text(dataset.read_text(encoding="utf-8") + "\n", encoding="utf-8")
     elif change == "source":
-        database.write_bytes(b"version-2")
+        with closing(sqlite3.connect(database)) as db:
+            db.execute("PRAGMA user_version=2")
     elif change == "selection":
         settings["data"]["selected_files"] = ["a.hwp", "b.hwp"]
     elif change == "chunk":
