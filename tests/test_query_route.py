@@ -136,6 +136,37 @@ def test_routing_is_off_by_default_and_when_hits_are_given(
     assert "route" not in result
 
 
+@pytest.mark.parametrize(
+    ("history", "extra", "expected"),
+    [
+        # 첫 질문, 라우팅과 재작성을 모두 끈 후속 질문은 질문 그대로 남깁니다.
+        (None, {}, ("그 사업의 기간은?", "새 답변")),
+        (HISTORY, {}, ("그 사업의 기간은?", "새 답변")),
+        # 라우팅을 꺼도 재작성한 질문을 남깁니다.
+        (
+            HISTORY,
+            {"rewrite": {"query": "가상시 챗봇 사업의 기간은?"}},
+            ("가상시 챗봇 사업의 기간은?", "새 답변"),
+        ),
+        (
+            HISTORY,
+            {
+                "route": {"action": "search"},
+                "rewrite": {"query": "가상시 챗봇 사업의 기간은?"},
+            },
+            ("가상시 챗봇 사업의 기간은?", "새 답변"),
+        ),
+        (HISTORY, {"route": {"action": "previous"}}, (HISTORY[0], "새 답변")),
+        (HISTORY, {"route": {"action": "chat"}}, HISTORY),
+        (None, {"route": {"action": "chat"}}, None),
+    ],
+)
+def test_next_history_keeps_project_name(history, extra, expected):
+    result = {"answer": "새 답변", **extra}
+
+    assert pipeline.next_history("그 사업의 기간은?", history, result) == expected
+
+
 def test_previous_answer_is_only_context_and_loses_citation_numbers():
     seen = []
 

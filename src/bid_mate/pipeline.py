@@ -64,7 +64,7 @@ def answer_question(
     이때 `store`는 쓰지 않으므로 None이어도 됩니다.
 
     `retrieval.query_route: llm`이면 검색이 필요한지 먼저 판단하고 결과를 `route`에
-    남깁니다. `route`의 `action`이 `chat`이면 다음 질문의 `history`로 넘기지 않습니다.
+    남깁니다. 대화를 이어 갈 때 다음 질문의 `history`는 `next_history`로 만듭니다.
     """
     save_results = should_save_results(config)
     started = time.perf_counter()
@@ -117,6 +117,24 @@ def answer_question(
         _log_run(question, hits, result, config, run_path or create_run_file())
 
     return result
+
+
+def next_history(
+    question: str, history: tuple[str, str] | None, result: dict[str, Any]
+) -> tuple[str, str] | None:
+    """`answer_question`의 결과로 다음 질문에 넘길 `history`를 만듭니다.
+
+    질문 재작성(R5)은 바로 앞 질문만 보므로, "그 사업의 예산은?"이나 "요약해줘"를 그대로
+    넘기면 그다음 질문에서 사업명을 잃습니다. 그래서 사업명이 든 질문을 남깁니다.
+    """
+    action = result.get("route", {}).get("action", "search")
+    if action == "chat":
+        return history
+    if action == "previous" and history is not None:
+        return history[0], result["answer"]
+    rewrite = result.get("rewrite")
+    # 재작성에 실패하면 두 질문을 이어 붙인 글이라, 사업명은 그대로 남습니다.
+    return (rewrite["query"] if rewrite else question), result["answer"]
 
 
 def build_search_query(question: str, history: tuple[str, str] | None = None) -> str:
