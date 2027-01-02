@@ -1,0 +1,5 @@
+# R9: 최종 설정(G0)에 질문 라우팅만 더합니다. 검색이 필요 없는 질문(인사, 직전 답변 요약)은 검색하지 않습니다.
+base: final_g0.yaml
+
+retrieval:
+  query_route: llm

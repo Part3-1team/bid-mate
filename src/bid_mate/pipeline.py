@@ -13,6 +13,8 @@ from bid_mate.embedding.openai import create_embeddings
 from bid_mate.generation.context import source_label
 from bid_mate.generation.cost import estimate_cost
 from bid_mate.generation.openai import generate_answer, generation_features
+from bid_mate.generation.previous import answer_from_previous
+from bid_mate.generation.small_talk import DEFAULT_REPLY, small_talk_reply
 from bid_mate.preprocessing.parsed import load_parsed_documents
 from bid_mate.retrieval.index import (
     build_index,
@@ -21,6 +23,7 @@ from bid_mate.retrieval.index import (
     search_db_paths,
 )
 from bid_mate.retrieval.rewrite import rewrite_question
+from bid_mate.retrieval.route import route_question
 from bid_mate.retrieval.search import retrieve_documents
 from bid_mate.run_records import append_record, create_run_file
 
@@ -59,6 +62,9 @@ def answer_question(
     평가 시에는 검색 순서와 실제 참고 청크, 전체 응답 시간을 함께 반환합니다.
     `hits`를 넘기면 검색하지 않고 그 목록을 근거로 답합니다(빈 목록도 그대로 씁니다).
     이때 `store`는 쓰지 않으므로 None이어도 됩니다.
+
+    `retrieval.query_route: llm`이면 검색이 필요한지 먼저 판단하고 결과를 `route`에
+    남깁니다. 대화를 이어 갈 때 다음 질문의 `history`는 `next_history`로 만듭니다.
     """
     save_results = should_save_results(config)
     started = time.perf_counter()
@@ -75,19 +81,32 @@ def answer_question(
                 f"이전 답변: {previous_answer}\n"
                 f"후속 질문: {question}"
             )
+    route = None
+    if hits is None and config.get("retrieval", {}).get("query_route") == "llm":
+        route = route_question(question, history, store, config)
+    action = route["action"] if route else "search"
     rewrite = None
-    if hits is None:
+    if action != "search":
+        hits = []
+    elif hits is None:
         rewrite = rewrite_follow_up(question, history, config)
         search_query = (
             rewrite["query"] if rewrite else build_search_query(question, history)
         )
         hits = retrieve_documents(search_query, store, config)["hits"]
-    if generation_history is None:
+    if action == "chat":
+        answer = small_talk_reply(question) or DEFAULT_REPLY
+        result = {"answer": answer, "sources": [], "usage": {}, "seconds": 0.0}
+    elif action == "previous":
+        result = answer_from_previous(question, history[1], config["generation"])
+    elif generation_history is None:
         result = generate_answer(generation_question, hits, config)
     else:
         result = generate_answer(
             generation_question, hits, config, history=generation_history
         )
+    if route:
+        result["route"] = route
     if rewrite:
         result["rewrite"] = rewrite
     if include_details:
@@ -98,6 +117,24 @@ def answer_question(
         _log_run(question, hits, result, config, run_path or create_run_file())
 
     return result
+
+
+def next_history(
+    question: str, history: tuple[str, str] | None, result: dict[str, Any]
+) -> tuple[str, str] | None:
+    """`answer_question`의 결과로 다음 질문에 넘길 `history`를 만듭니다.
+
+    질문 재작성(R5)은 바로 앞 질문만 보므로, "그 사업의 예산은?"이나 "요약해줘"를 그대로
+    넘기면 그다음 질문에서 사업명을 잃습니다. 그래서 사업명이 든 질문을 남깁니다.
+    """
+    action = result.get("route", {}).get("action", "search")
+    if action == "chat":
+        return history
+    if action == "previous" and history is not None:
+        return history[0], result["answer"]
+    rewrite = result.get("rewrite")
+    # 재작성에 실패하면 두 질문을 이어 붙인 글이라, 사업명은 그대로 남습니다.
+    return (rewrite["query"] if rewrite else question), result["answer"]
 
 
 def build_search_query(question: str, history: tuple[str, str] | None = None) -> str:
@@ -181,6 +218,8 @@ def _log_run(
         "usage": result["usage"],
         "cost_usd": estimate_cost(result["usage"], config["generation"]),
     }
+    if "route" in result:
+        record["route"] = result["route"]
     if "rewrite" in result:
         record["rewrite"] = result["rewrite"]
     if "citations" in result:

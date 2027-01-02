@@ -26,6 +26,8 @@
 - `rrf_k`(기본 60), `dense_weight`(기본 0.5): `hybrid`에서 순위를 합칠 때 씁니다
 - `query_rewrite`: 후속 질문의 검색 질문을 만드는 방법. `concat`(기본, 앞 질문을 이어 붙임) /
   `llm`(완전한 질문으로 다시 씀, `rewrite.py`). 검색 전에 `pipeline.py`에서 씁니다
+- `query_route`: `none`(기본, 항상 검색) / `llm`(검색이 필요 없는 질문은 검색하지 않음,
+  `route.py`). 질문에 답할 때만 쓰고 검색 단독 평가에는 쓰지 않습니다
 """
 
 import math
@@ -42,6 +44,7 @@ from bid_mate.retrieval.document_match import get_document_matcher
 MODES = ("dense", "bm25", "hybrid")
 DIVERSITY_MODES = ("none", "mmr", "per_doc_limit", "per_doc_search")
 QUERY_REWRITES = ("concat", "llm")
+QUERY_ROUTES = ("none", "llm")
 DOCUMENT_MATCHES = ("none", "single", "multi", "all")
 DOCUMENT_NAMES = ("keep", "drop", "both")
 
@@ -62,6 +65,7 @@ class RetrievalOptions:
     rrf_k: int = 60
     dense_weight: float = 0.5
     query_rewrite: str = "concat"
+    query_route: str = "none"
     document_match: str = "none"
     document_name: str = "keep"
 
@@ -99,6 +103,7 @@ def get_retrieval_options(config: dict[str, Any]) -> RetrievalOptions:
         rrf_k=_positive_int(retrieval, "rrf_k", 60),
         dense_weight=_unit_float(retrieval, "dense_weight", 0.5),
         query_rewrite=_choice(retrieval, "query_rewrite", QUERY_REWRITES, "concat"),
+        query_route=_choice(retrieval, "query_route", QUERY_ROUTES, "none"),
         document_match=document_match,
         document_name=document_name,
     )
