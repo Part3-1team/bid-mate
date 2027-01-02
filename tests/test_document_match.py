@@ -211,3 +211,93 @@ def test_experiment_configs(name, expected):
 def test_invalid_options(retrieval):
     with pytest.raises(ValueError, match="document_match|document_name"):
         search.get_retrieval_options({"retrieval": {"top_k": 5, **retrieval}})
+
+
+SHORT_NAMES = [
+    "가상대학교_차세대 포털·학사 정보시스템 구축사업.pdf",
+    "나래과학기술원_학사시스템 기능개선 사업.hwp",
+    "다온특별시_2024년 지도정보 플랫폼 및 연계 시스템 고도화 용역.hwp",
+    "라온연금공단_이러닝시스템 운영 용역.hwp",
+    "라온연금공단_보험료 지원 정보시스템 보완.hwp",
+    "마루시_버스정보시스템 구축사업.hwp",
+    "바다시_버스정보시스템 구축사업.hwp",
+    "한빛수산회_수산물 직매장 재구축 용역.hwp",
+    "새솔의료원_진료기록 통합보관시스템 개발.hwp",
+    "누리재단_연구비 관리시스템 고도화.hwp",
+]
+PORTAL, CAMPUS, MAP, LEARNING, *_, CLINIC_SHORT, _ = SHORT_NAMES
+
+
+@pytest.fixture(scope="module")
+def short_matcher():
+    return DocumentMatcher(SHORT_NAMES)
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("가상대 차세대 포털 사업의 예산은?", [PORTAL]),
+        ("나래과기원 학사시스템 개선 사업의 참가 자격은?", [CAMPUS]),
+        ("다온시 지도 플랫폼 사업에서 연계 대상은?", [MAP]),
+        ("라온연금 이러닝 사업의 기간은?", [LEARNING]),
+        # 가운데 말(통합)을 뺀 이름도 찾습니다.
+        ("새솔 진료기록 보관시스템 사업의 기간은?", [CLINIC_SHORT]),
+        ("가상대 포털 사업과 라온연금 이러닝 사업의 기간 비교", [PORTAL, LEARNING]),
+        # 이름만으로 한 문서를 가릴 수 없거나 이름이 없으면 고르지 않습니다.
+        ("버스정보시스템 구축 사업의 예산은?", []),
+        ("시스템 구축 사업의 예산은?", []),
+        ("입찰 참가 자격을 알려줘", []),
+        # 내용에 다른 사업의 단어가 나와도 이어서 적은 사업이 아니면 더 고르지 않습니다.
+        ("가상대 포털 사업의 진료기록 보관시스템 연계 조건은?", [PORTAL]),
+    ],
+)
+def test_short_names_find_one_clear_document(short_matcher, question, expected):
+    assert short_matcher.find(question) == []
+    assert sorted(short_matcher.find_with_short_names(question)) == sorted(expected)
+
+
+@pytest.mark.parametrize("question", [ONE, TWO, "나래의료원 사업의 참가 자격은?"])
+def test_short_names_keep_documents_already_found(matcher, question):
+    found = matcher.find_with_short_names(question)
+
+    assert list(found) == matcher.find(question)
+    assert matcher.drop_short_names(question, found) == matcher.drop_names(
+        question, list(found)
+    )
+
+
+def test_drop_short_names_keeps_what_is_asked(short_matcher):
+    question = "가상대 차세대 포털 사업의 하자보수 기간은?"
+    found = short_matcher.find_with_short_names(question)
+    assert short_matcher.drop_short_names(question, found) == "하자보수 기간은?"
+
+    question = "가상대 차세대 포털 사업"
+    found = short_matcher.find_with_short_names(question)
+    assert short_matcher.drop_short_names(question, found) == question
+
+
+def test_short_names_option_is_off_by_default(store):
+    question = "도서관 좌석예약 사업의 예산은?"
+    options = {"document_match": "all", "document_name": "both"}
+
+    assert _documents(store, question, **options) == _documents(store, question)
+    assert set(_documents(store, question, **options, short_names=True)) == {LIBRARY}
+
+
+@pytest.mark.parametrize(
+    "retrieval",
+    [{"short_names": True}, {"document_match": "all", "short_names": "yes"}],
+)
+def test_short_names_rejects_invalid_options(retrieval):
+    with pytest.raises((TypeError, ValueError), match="short_names"):
+        search.get_retrieval_options({"retrieval": {"top_k": 5, **retrieval}})
+
+
+def test_r8_config_changes_only_short_names():
+    configs = ROOT / "configs" / "experiments"
+    base = load_config(configs / "ret_r7_both_names.yaml")["retrieval"]
+    r8 = load_config(configs / "ret_r8_short_names.yaml")["retrieval"]
+    final = load_config(configs / "final_g0.yaml")["retrieval"]
+
+    assert r8 == {**base, "short_names": True}
+    assert final["short_names"] is True

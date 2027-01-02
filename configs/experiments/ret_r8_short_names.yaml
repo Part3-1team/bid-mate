@@ -1,0 +1,7 @@
+# R8 줄인 사업명: '고려대 포털 사업'처럼 줄여 쓴 이름으로도 문서를 찾습니다. LLM은 쓰지 않습니다.
+# 기준은 최종 검색 설정인 ret_r7_both_names.yaml(R4+R3+R2+R5+R7-b)입니다.
+# 기존 방법으로 찾은 문서는 바뀌지 않으므로, 사업명을 그대로 적은 질문의 결과는 같아야 합니다.
+base: ret_r7_both_names.yaml
+
+retrieval:
+  short_names: true

@@ -195,8 +195,9 @@ def test_r9_config_changes_only_query_route():
     final = load_config(ROOT / "configs/experiments/final_g0.yaml")
     routed = load_config(ROOT / "configs/experiments/ret_r9_query_route.yaml")
 
-    assert get_retrieval_options(final).query_route == "none"
-    assert routed["retrieval"] == {**final["retrieval"], "query_route": "llm"}
+    assert get_retrieval_options(final).query_route == "llm"
+    # R8을 채택하기 전의 최종 설정에 라우팅만 더한 실험입니다.
+    assert routed["retrieval"] == {**final["retrieval"], "short_names": False}
     for name in ("chunking", "embedding", "generation"):
         assert routed[name] == final[name]
     with pytest.raises(ValueError, match="query_route"):
