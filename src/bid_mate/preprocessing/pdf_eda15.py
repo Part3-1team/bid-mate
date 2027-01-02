@@ -573,6 +573,16 @@ def parser_version():
     return json.loads(package.read_text(encoding="utf-8"))["version"]
 
 
+def select_pdf_version(pages: list[dict]) -> str | None:
+    """최신 결과 안에서만 비교하고, 동률과 비교 불가 시 B를 우선한다."""
+    available = [
+        mode for mode in ("B", "A") if any(p[mode]["text"].strip() for p in pages)
+    ]
+    if len(available) < 2:
+        return available[0] if available else None
+    return "A" if sum(p["score"]["a"] - p["score"]["b"] for p in pages) > 0 else "B"
+
+
 def parse_pdf(data: bytes, name: str) -> dict:
     """기존 저장 인터페이스의 페이지 단위와 경고를 반환한다."""
     if not V15_NODE:
@@ -630,16 +640,9 @@ def parse_pdf(data: bytes, name: str) -> dict:
                     )
     finally:
         engine.close()
-    # 문서 전체에서 기존 일치를 지키고 글자가 있는 행을 추가한 경우만 B 채택
     gained = sum(p["score"]["char_gain"] for p in pages)
     lost = sum(p["score"]["lost"] for p in pages)
-    selected = "B" if gained and not lost else "A"
-    if (
-        warnings
-        or not units
-        or not any(p["score"]["a"] or p["score"]["b"] for p in pages)
-    ):
-        selected = None
+    selected = select_pdf_version(pages)
     if selected == "A":
         units = [
             {"location_type": "page", "location": p["page"] - 1, "text": p["A"]["text"]}

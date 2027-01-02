@@ -32,26 +32,30 @@ def build_document(path: Path, db_path: Path) -> str:
     data = path.read_bytes()
     name = unicodedata.normalize("NFC", path.name)
     try:
+        return parse_and_store(data, name, db_path)["save_status"]
+    except KeyboardInterrupt:
+        raise
+    except BaseException as error:  # noqa: BLE001 - 다음 문서 계속 처리
+        print(f"{name} 저장 실패: {type(error).__name__}: {error}")
+        return "failed"
+
+
+def parse_and_store(data: bytes, name: str, db_path: Path) -> dict:
+    """문서를 열지 못해도 PDF 실패 이력을 저장하고 다음 문서를 처리한다."""
+    try:
         parsed = parse_document(data, name)
     except KeyboardInterrupt:
         raise
-    except BaseException as error:  # noqa: BLE001 - rhwp 패닉도 문서 단위로 기록
-        if path.suffix.lower() == ".pdf" and db_path.name == "parsed_pdf_4.sqlite":
-            print(f"{name} 파싱 실패 · 이전 검색본 유지: {error}")
-            return "failed"
+    except BaseException as error:  # noqa: BLE001 - rhwp 패닉도 문서 단위 실패 기록
         parsed = {
             "units": [],
             "images": [],
             "warnings": [f"{type(error).__name__}: {error}"],
         }
-    try:
-        store_result(db_path, data, name, parsed)
-    except KeyboardInterrupt:
-        raise
-    except BaseException as error:  # noqa: BLE001 - 저장 실패가 다음 문서에 영향을 주지 않게 한다.
-        print(f"{name} 저장 실패: {type(error).__name__}: {error}")
-        return "failed"
-    return parsed["save_status"] if parsed["units"] else "failed"
+    store_result(db_path, data, name, parsed)
+    if not parsed["units"]:
+        parsed["save_status"] = "failed"
+    return parsed
 
 
 def parse_document(data: bytes, name: str) -> dict:
@@ -110,14 +114,16 @@ def process_zip(path: Path):
                 continue
             try:
                 raw = archive.read(item)
-                result = parse_document(raw, name)
-                store_result(database_for(name), raw, name, result)
+                result = parse_and_store(raw, name, database_for(name))
             except KeyboardInterrupt:
                 raise
-            except BaseException as exc:  # noqa: BLE001 - rhwp 패닉도 해당 문서만 보류
+            except BaseException as exc:  # noqa: BLE001 - 저장 오류도 해당 문서만 보류
                 yield name, f"보류: {exc}"
             else:
-                yield name, result["save_status"]
+                if result["save_status"] == "failed":
+                    yield name, "보류: " + " / ".join(result["warnings"])
+                else:
+                    yield name, result["save_status"]
 
 
 def main(argv: list[str] | None = None) -> None:

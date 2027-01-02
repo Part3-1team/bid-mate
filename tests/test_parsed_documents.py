@@ -1,5 +1,6 @@
 """파싱 결과 DB(sqlite)를 파이프라인 입력으로 읽는지 확인합니다. API를 호출하지 않습니다."""
 
+import hashlib
 import json
 import sqlite3
 from contextlib import closing
@@ -201,3 +202,39 @@ def test_invalid_parsed_dbs_setting_is_error(tmp_path, value):
 
     with pytest.raises(ValueError, match="parsed_dbs"):
         load_config(path)
+
+
+@pytest.mark.parametrize("broken", [True, False])
+def test_pdf_failure_skips_only_failed_source(tmp_path, monkeypatch, broken):
+    from bid_mate.preprocessing import build
+
+    path = _pdf15_db(tmp_path / "pdf.sqlite", "bad.pdf", ["이전 본문"])
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute(
+            "INSERT INTO documents SELECT 'other', 'good.pdf', '1', 'run', 'v', "
+            "output_json FROM documents"
+        )
+        db.execute(
+            "UPDATE documents SET source_sha256=? WHERE document_key='key'",
+            (hashlib.sha256(b"bad").hexdigest(),),
+        )
+
+    def fail(data, name):
+        if broken:
+            raise ValueError("손상된 PDF")
+        empty = {"text": "", "rows": []}
+        return {
+            "units": [],
+            "images": [],
+            "warnings": ["본문 없음"],
+            "pages": [{"page": 1, "A": empty, "B": empty, "ocr": []}],
+            "selected": None,
+        }
+
+    monkeypatch.setattr(build, "parse_document", fail)
+    result = build.parse_and_store(b"bad", "bad.pdf", path)
+    assert result["save_status"] == "failed"
+    docs = load_parsed_documents([path], ["bad.pdf", "good.pdf"])
+    assert [d["document_id"] for d in docs] == ["good.pdf"]
+    with pytest.raises(FileNotFoundError, match="typo.pdf"):
+        load_parsed_documents([path], ["good.pdf", "typo.pdf"])

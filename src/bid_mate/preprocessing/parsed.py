@@ -48,8 +48,9 @@ def load_parsed_documents(
     check_parsed_dbs(db_paths)
     documents: list[dict[str, Any]] = []
     sources: dict[str, str] = {}
+    failed = set()
     for db_path in db_paths:
-        for document in _read_db(db_path):
+        for document in _read_db(db_path, failed if selected_files else None):
             name = document["document_id"]
             if sources.setdefault(name, db_path.name) != db_path.name:
                 raise ValueError(
@@ -60,7 +61,7 @@ def load_parsed_documents(
 
     if selected_files:
         selected = {unicodedata.normalize("NFC", name) for name in selected_files}
-        missing = selected - set(sources)
+        missing = selected - set(sources) - failed
         if missing:
             raise FileNotFoundError(
                 f"파싱 결과 DB에서 찾지 못한 파일: {', '.join(sorted(missing))}"
@@ -72,7 +73,7 @@ def load_parsed_documents(
     return documents
 
 
-def _read_db(db_path: Path) -> list[dict[str, Any]]:
+def _read_db(db_path: Path, failed: set[str] | None = None) -> list[dict[str, Any]]:
     """표 구조로 DB 형식을 구분해 읽습니다. 원본 DB는 읽기 전용으로 엽니다."""
     uri = db_path.resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as db:
@@ -83,6 +84,14 @@ def _read_db(db_path: Path) -> list[dict[str, Any]]:
             else set()
         )
         if "parsing_versions" in tables:
+            if failed is not None and "output_json" in columns:
+                failed.update(
+                    display_name(row[0])
+                    for row in db.execute(
+                        "SELECT original_name FROM parsing_versions "
+                        "WHERE active=1 AND decision='failed'"
+                    )
+                )
             # 기존 DB는 버전 행이 없는 원본을 계속 사용하고, 보류본은 제외한다.
             key = "document_id" if "units" in tables else "document_key"
             label = "document_id" if "units" in tables else "filename"
@@ -91,7 +100,7 @@ def _read_db(db_path: Path) -> list[dict[str, Any]]:
                 SELECT d.*, COALESCE(v.original_name, d.{label}) AS search_name
                 FROM main.documents d
                 LEFT JOIN parsing_versions v ON v.result_id=d.{key}
-                WHERE v.active=1 OR (v.result_id IS NULL AND NOT EXISTS (
+                WHERE (v.active=1 AND v.decision != 'failed') OR (v.result_id IS NULL AND NOT EXISTS (
                     SELECT 1 FROM parsing_versions chosen
                     WHERE chosen.source_hash=d.source_sha256 AND chosen.active=1
                 ))
