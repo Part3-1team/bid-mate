@@ -80,19 +80,11 @@ def store_result(db_path: Path, data: bytes, name: str, parsed: dict) -> str:
         if not parsed["warnings"]:
             parsed["warnings"].append("추출한 본문이 없습니다.")
 
-    # 파서 설치가 불완전해도 버전 조회가 최초 파싱 오류를 덮지 않도록 한다.
-    try:
-        version = module.parser_version()
-    except FileNotFoundError:
-        if status != "failed":
-            raise
-        version = "unknown"
-
     info = {
         "document_id": name,
         "source_sha256": digest,
         "parser": module.PARSER_NAME,
-        "parser_version": version,
+        "parser_version": "unknown" if status == "failed" else module.parser_version(),
         "settings": module.SETTINGS,
         "status": status,
         "message": "\n".join(parsed["warnings"]),

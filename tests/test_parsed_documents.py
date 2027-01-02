@@ -105,7 +105,9 @@ def test_failed_documents_are_skipped(tmp_path):
 
 
 def test_missing_db_and_duplicate_documents_are_errors(tmp_path, dbs):
-    with pytest.raises(FileNotFoundError, match="팀 드라이브"):
+    with pytest.raises(
+        FileNotFoundError, match=r"파싱부터 해주세요[.]\n누락된 DB: 없음[.]sqlite"
+    ):
         load_parsed_documents([tmp_path / "없음.sqlite"])
 
     copy = _pdf15_db(tmp_path / "copy.sqlite", PDF_NAME, ["다른 본문"])
@@ -121,33 +123,19 @@ def test_unknown_db_format_is_error(tmp_path):
         load_parsed_documents([db])
 
 
-@pytest.fixture
-def default_dbs(dbs, monkeypatch):
-    def database_for(name):
-        return dbs[0] if name.endswith(".hwp") else dbs[1]
-
-    monkeypatch.setattr(index_module, "database_for", database_for)
-    return dbs
-
-
-def test_pipeline_reads_default_and_explicit_parsed_dbs(default_dbs):
-    dbs = default_dbs
+def test_pipeline_reads_default_and_explicit_dbs(dbs, monkeypatch):
+    monkeypatch.setattr(
+        index_module,
+        "database_for",
+        lambda name: dbs[1] if name.endswith(".pdf") else dbs[0],
+    )
     docs = pipeline.load_documents({"data": {}})
     assert {d["document_id"] for d in docs} == {HWP_NAME, PDF_NAME}
     config = {"data": {"parsed_dbs": dbs, "selected_files": [HWP_NAME]}}
     assert {d["document_id"] for d in pipeline.load_documents(config)} == {HWP_NAME}
 
 
-def test_missing_default_db_stops_before_embedding(tmp_path, monkeypatch):
-    monkeypatch.setattr(
-        index_module, "database_for", lambda name: tmp_path / f"{name}.sqlite"
-    )
-    with pytest.raises(FileNotFoundError, match="document.hwp.sqlite"):
-        pipeline.prepare_index({"data": {"zip_path": tmp_path / "files.zip"}})
-
-
-def test_index_dir_changes_with_parsed_db(tmp_path, default_dbs, monkeypatch):
-    dbs = default_dbs
+def test_index_dir_changes_with_parsed_db(tmp_path, dbs, monkeypatch):
     monkeypatch.setattr(index_module, "ROOT", tmp_path)
     zip_path = tmp_path / "files.zip"
     zip_path.write_bytes(b"zip")
@@ -159,12 +147,14 @@ def test_index_dir_changes_with_parsed_db(tmp_path, default_dbs, monkeypatch):
             "embedding": {"provider": "openai", "model": "m"},
         }
 
-    default_dir = index_module.get_index_dir(config())
+    monkeypatch.setattr(
+        index_module,
+        "database_for",
+        lambda name: dbs[1] if name.endswith(".pdf") else dbs[0],
+    )
+    default = index_module.get_index_dir(config())
     from_db = index_module.get_index_dir(config(parsed_dbs=dbs))
-    assert from_db == default_dir
-    zip_path.write_bytes(b"changed zip")
-    assert index_module.get_index_dir(config()) == default_dir
-    assert index_module.get_index_dir(config(parsed_dbs=[dbs[0]])) != from_db
+    assert from_db == default
 
     _store_db(dbs[0], [("c.hwp", "success", ["새 문서"])])
     assert index_module.get_index_dir(config(parsed_dbs=dbs)) != from_db

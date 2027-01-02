@@ -130,29 +130,30 @@ def save_version(db_path: Path, info: dict, parsed: dict) -> str:
             raise ValueError("PDF 전용 DB에는 페이지 결과가 필요합니다.")
         if not columns and db_path.name == "parsed_pdf_4.sqlite":
             raise FileNotFoundError("기존 PDF 공유 DB를 먼저 준비하세요.")
-        has_versions = db.execute(
+        exists = db.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='parsing_versions'"
         ).fetchone()
-
-        def is_duplicate() -> bool:
-            return (
-                db.execute(
-                    "SELECT 1 FROM parsing_versions WHERE source_hash=? AND result_hash=?",
-                    (source, digest),
-                ).fetchone()
-                is not None
-            )
-
-        if has_versions and is_duplicate():
+        if (
+            exists
+            and db.execute(
+                "SELECT 1 FROM parsing_versions WHERE result_id=?", (result_id,)
+            ).fetchone()
+        ):
+            return "중복"
+        if not pdf_db:
+            db.executescript(SCHEMA)
+        db.executescript(VERSION_SCHEMA)
+        db.execute("BEGIN IMMEDIATE")
+        if db.execute(
+            "SELECT 1 FROM parsing_versions WHERE result_id=?", (result_id,)
+        ).fetchone():
             return "중복"
 
         column = "filename" if pdf_db else "document_id"
-        existing = []
-        if columns:
-            existing = db.execute(
-                f"SELECT {column}, source_sha256 FROM documents WHERE source_sha256=? OR {column}=?",
-                (source, name),
-            ).fetchall()
+        existing = db.execute(
+            f"SELECT {column}, source_sha256 FROM documents WHERE source_sha256=? OR {column}=?",
+            (source, name),
+        ).fetchall()
         if any(sha != source for _, sha in existing):
             raise ValueError("같은 이름의 다른 원본입니다. 파일명을 구분하세요.")
         if not pdf_db and not pages:
@@ -171,16 +172,6 @@ def save_version(db_path: Path, info: dict, parsed: dict) -> str:
                 ).fetchall()
                 if previous == units and assets == images:
                     return "중복"
-
-        # 중복 검사가 끝난 뒤에만 스키마와 쓰기 트랜잭션을 준비한다.
-        if not columns:
-            db.executescript(SCHEMA)
-        if not has_versions:
-            db.executescript(VERSION_SCHEMA)
-        db.execute("BEGIN IMMEDIATE")
-        # 쓰기 잠금을 기다리는 동안 다른 작업자가 저장한 결과도 확인한다.
-        if is_duplicate():
-            return "중복"
 
         # PDF는 이번 실행 결과로 교체한다. 빈 결과도 이전 버전으로 돌아가지 않는다.
         active = decision is not None

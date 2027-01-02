@@ -167,7 +167,7 @@ def _log_run(
         "question": question,
         "config_file": config.get("config_file"),
         "selected_files": config["data"].get("selected_files") or [],
-        # parsed_dbs를 지정하지 않으면 기본 HWP·PDF 파싱 DB를 읽습니다.
+        # 어느 파싱 결과로 검색했는지 남깁니다. 없으면 ZIP을 직접 파싱한 실행입니다.
         "parsed_dbs": [Path(p).name for p in search_db_paths(config)],
         "settings": {
             name: config[name]

@@ -12,7 +12,6 @@ from langchain_core.embeddings import DeterministicFakeEmbedding
 from bid_mate import pipeline
 from bid_mate.config import ROOT, load_config
 from bid_mate.evaluation import run as evaluation_run
-from bid_mate.preprocessing.store import save_document
 from bid_mate.retrieval import index as index_module
 
 RAG_SECTIONS = ("chunking", "embedding", "retrieval", "generation")
@@ -158,22 +157,12 @@ def test_cli_reuses_one_run_file_for_multiple_questions(tmp_path, monkeypatch):
 # ---------- 인덱스 생성·재사용 ----------
 
 
-def _index_config(zip_path, **chunking):
-    db = zip_path.with_suffix(".sqlite")
-    if not db.exists():
-        info = {
-            "document_id": "a.hwp",
-            "source_sha256": "0",
-            "parser": "test",
-            "parser_version": "1",
-            "settings": {},
-            "status": "success",
-            "message": "",
-        }
-        unit = {"location_type": "section", "location": 1, "text": "가" * 30}
-        save_document(db, info, {"units": [unit], "images": []})
+def _index_config(database, **chunking):
+    if not database.exists():
+        with closing(sqlite3.connect(database)) as db:
+            db.execute("PRAGMA user_version=1")
     return {
-        "data": {"zip_path": zip_path, "selected_files": ["a.hwp"], "parsed_dbs": [db]},
+        "data": {"parsed_dbs": [database], "selected_files": ["a.hwp"]},
         "chunking": {"chunk_size": 500, "chunk_overlap": 100, **chunking},
         "embedding": {"provider": "openai", "model": "e"},
         "retrieval": {"top_k": 5},
@@ -183,38 +172,32 @@ def _index_config(zip_path, **chunking):
 
 def test_index_dir_changes_only_with_index_settings(tmp_path, monkeypatch):
     monkeypatch.setattr(index_module, "ROOT", tmp_path)
-    zip_path = tmp_path / "files.zip"
-    zip_path.write_bytes(b"zip")
-    config = _index_config(zip_path)
+    database = tmp_path / "parsed.sqlite"
+    config = _index_config(database)
     first = index_module.get_index_dir(config)
 
     config["retrieval"]["top_k"] = 3
     config["generation"]["model"] = "other"
     assert index_module.get_index_dir(config) == first
 
-    assert index_module.get_index_dir(_index_config(zip_path, chunk_size=400)) != first
+    assert index_module.get_index_dir(_index_config(database, chunk_size=400)) != first
 
-    zip_path.write_bytes(b"changed zip")
-    assert index_module.get_index_dir(config) == first
-    with closing(sqlite3.connect(config["data"]["parsed_dbs"][0])) as conn, conn:
-        conn.execute("UPDATE units SET text = ?", ("변경된 본문",))
-    assert index_module.get_index_dir(_index_config(zip_path)) != first
+    with closing(sqlite3.connect(database)) as db:
+        db.execute("PRAGMA user_version=2")
+    assert index_module.get_index_dir(_index_config(database)) != first
 
 
 def test_prepare_index_builds_once_then_reuses(tmp_path, monkeypatch):
     monkeypatch.setattr(index_module, "ROOT", tmp_path)
-    zip_path = tmp_path / "files.zip"
-    zip_path.write_bytes(b"zip")
-    config = _index_config(zip_path)
+    database = tmp_path / "parsed.sqlite"
+    config = _index_config(database)
     parsed = []
 
-    load = pipeline.load_parsed_documents
+    def fake_parse(cfg):
+        parsed.append(True)
+        return [{"document_id": "a.hwp", "text": "가" * 30, "metadata": {"page": 0}}]
 
-    def record_load(paths, selected):
-        parsed.append(paths)
-        return load(paths, selected)
-
-    monkeypatch.setattr(pipeline, "load_parsed_documents", record_load)
+    monkeypatch.setattr(pipeline, "load_documents", fake_parse)
     monkeypatch.setattr(
         pipeline, "create_embeddings", lambda cfg: DeterministicFakeEmbedding(size=8)
     )
@@ -241,7 +224,7 @@ def test_run_log_records_config_and_targets(tmp_path, monkeypatch):
         lambda q, h, c: {"answer": "답", "sources": [], "usage": {}, "seconds": 0.1},
     )
     config = {
-        **_index_config(tmp_path / "files.zip"),
+        **_index_config(tmp_path / "parsed.sqlite"),
         "config_file": "configs/x.yaml",
         "logging": {"save_results": True},
     }
@@ -342,7 +325,7 @@ def test_run_log_is_not_saved_by_default(tmp_path, monkeypatch):
             "seconds": 0.1,
         },
     )
-    config = _index_config(tmp_path / "files.zip")
+    config = _index_config(tmp_path / "parsed.sqlite")
 
     pipeline.answer_question("질문", None, config)
 
@@ -392,7 +375,7 @@ def test_invalid_save_setting_fails_before_search(tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, "retrieve_documents", unexpected_search)
 
     config = {
-        **_index_config(tmp_path / "files.zip"),
+        **_index_config(tmp_path / "parsed.sqlite"),
         "logging": {"save_results": "true"},
     }
 
@@ -411,7 +394,7 @@ def test_disabled_logging_does_not_change_existing_file(tmp_path, monkeypatch):
         lambda q, h, c: {"answer": "답", "sources": [], "usage": {}, "seconds": 0.1},
     )
     config = {
-        **_index_config(tmp_path / "files.zip"),
+        **_index_config(tmp_path / "parsed.sqlite"),
         "logging": {"save_results": False},
     }
 

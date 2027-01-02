@@ -320,14 +320,9 @@ def test_estimate_cost():
 @pytest.mark.parametrize("citations", [False, True])
 def test_records_include_cost_and_enabled_citations(tmp_path, monkeypatch, citations):
     generation = {"model": "gpt-6-luna", "citations": citations}
-    database = tmp_path / "parsed.sqlite"
-    with closing(sqlite3.connect(database)) as db, db:
-        db.execute("CREATE TABLE documents (filename TEXT, output_json TEXT)")
-        pages = [{"page": 1, "gfm": "사업 금액은 1억원입니다."}]
-        db.execute(
-            "INSERT INTO documents VALUES (?, ?)",
-            ("a.pdf", json.dumps({"pages": pages}, ensure_ascii=False)),
-        )
+    database = tmp_path / "documents.sqlite"
+    with closing(sqlite3.connect(database)) as db:
+        db.execute("PRAGMA user_version=1")
     config = {
         "config_file": "test.yaml",
         "logging": {"save_results": True},
